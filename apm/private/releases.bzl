@@ -1,5 +1,7 @@
 """Published archives for the pinned upstream CLI."""
 
+visibility(["//", "//apm/toolchains"])
+
 APM_VERSION = "1.0.2"
 
 # https://github.com/microsoft/apm/releases/tag/v1.0.2

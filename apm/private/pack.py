@@ -33,15 +33,18 @@ def write_directory(directory: Path, inventory: Path, unpacked: Path) -> None:
     (bundle,) = unpacked.iterdir()
 
     shutil.copytree(bundle, directory, dirs_exist_ok=True)
-    primitives = [
-        path.relative_to(bundle).as_posix()
+    parts = [
+        {"kind": "skill", "path": path.relative_to(bundle).as_posix()}
         for path in (bundle / "skills").rglob("*")
         if path.is_file()
     ]
     if (bundle / "mcp.json").is_file():
-        primitives.append("mcp.json")
+        parts.append({"kind": "mcp", "path": "mcp.json"})
+    parts.sort(key=lambda part: part["path"])
     inventory.write_text(
-        json.dumps(sorted(primitives)) + "\n", encoding="utf-8", newline="\n"
+        json.dumps({"schema_version": 1, "parts": parts}) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
 
 

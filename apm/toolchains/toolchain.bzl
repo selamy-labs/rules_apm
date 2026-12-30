@@ -2,6 +2,8 @@
 
 load("//apm/private:releases.bzl", "APM_RELEASES")
 
+visibility("private")
+
 def _apm_toolchain_impl(ctx):
     return [platform_common.ToolchainInfo(
         executable = ctx.file.apm,
@@ -47,5 +49,5 @@ def declare_toolchains(name):
                 "@platforms//os:" + ("osx" if os == "darwin" else os),
             ],
             toolchain = ":" + target + "_impl",
-            toolchain_type = ":type",
+            toolchain_type = Label("//apm:toolchain_type"),
         )
