@@ -1,13 +1,17 @@
 {
-  "homepage": "https://github.com/selamy-labs/rules_apm",
-  "maintainers": [
-    {
-      "name": "<OWNER-APPROVED PUBLIC DISPLAY NAME>",
-      "github": "<OWNER-APPROVED GITHUB LOGIN>",
-      "github_user_id": 0
-    }
-  ],
-  "repository": ["github:selamy-labs/rules_apm"],
-  "versions": [],
-  "yanked_versions": {}
+    "homepage": "https://github.com/selamy-labs/rules_apm",
+    "maintainers": [
+        {
+            "name": "Patrick Selamy",
+            "github": "pselamy",
+            "github_user_id": 14151517
+        }
+    ],
+    "repository": [
+        "github:selamy-labs/rules_apm"
+    ],
+    "versions": [
+        "0.1.0"
+    ],
+    "yanked_versions": {}
 }
