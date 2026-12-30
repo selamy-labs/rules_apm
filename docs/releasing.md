@@ -20,25 +20,32 @@ archive also allows it to cover the README inside the archive.
 The owner should configure these settings through the repository's
 governance work in [#12](https://github.com/selamy-labs/rules_apm/issues/12).
 
-- Under **Settings → Actions → General → Workflow permissions**, enable
-  **Allow GitHub Actions to create and approve pull requests** so the
-  workflow can create the release pull request with `GITHUB_TOKEN`.
-  A writer uses **Approve workflows to run** on that PR after creation
-  and again after any update that requests approval.
-- Under **Settings → General → Pull Requests**, enable **Allow squash
+1. Under **Settings → General → Pull Requests**, enable **Allow squash
   merging** and set **Default commit message** to **Pull request title**.
   Disable **Allow merge commits** and **Allow rebase merging** so the
-  checked title supplies the release commit message.
-- On `main`, require **Require status checks to pass** with
+  checked title supplies the release commit message. Squash-merge each
+  release pull request individually so its version bump is the tip of
+  the push to `main`.
+2. On `main`, enable **Require status checks to pass** with
   `Conventional Commit title`, `test (ubuntu-24.04)`,
   `test (ubuntu-24.04-arm)`, `test (macos-15)`, `test (macos-15-intel)`,
   and `test (windows-2025)` so the release pull request has the same
   merge gates as any other pull request.
+3. Under **Settings → Actions → General → Workflow permissions**, enable
+   **Allow GitHub Actions to create and approve pull requests** so
+   `GITHUB_TOKEN` can open the release pull request. Keep the default
+   **Read repository contents and packages permissions**.
+4. Under **Settings → Secrets and variables → Actions → Variables**, set the
+   repository variable `RELEASE_PLEASE_ENABLED` to `true`. This tells the
+   workflow that PR creation is enabled. Until the variable is set, the
+   proposal step prints the missing setup and succeeds. The next push to
+   `main` runs the planner. A writer uses **Approve workflows to run** on
+   the generated pull request whenever GitHub asks.
 
-Keep the default **Read repository contents and packages permissions**.
 The workflow declares **contents: write** for the release branch,
 release assets, and tag, **pull-requests: write** for the release pull
-request, and **issues: write** for Release Please's labels. The PR
+request and its publication labels, and **issues: write** for Release
+Please's labels. The PR
 workflows have read access and use the normal `pull_request` event.
 [GitHub documents the approval flow for pull requests made with the default token](https://docs.github.com/en/actions/concepts/security/github_token).
 
@@ -48,17 +55,24 @@ Squash-merge the approved release pull request when its checks pass.
 The push to `main` runs the five existing CI machines on the merge
 commit. The reusable release workflow checks that the proposed tag
 matches the module version and builds the archive, checksum, and notes
-from that commit. The notes adapter translates Release Please's linked
-version headings for the existing asset builder. The archived changelog
-retains its links. GitHub CLI uploads the complete assets to a draft
-and publishes it with the tag pointed at the tested commit.
+from that commit. The asset builder reads both plain and linked version
+headings. GitHub CLI uploads the complete assets to a draft and publishes
+it with the tag pointed at the tested commit. The workflow adds
+`autorelease: tagged` and removes `autorelease: pending` on the release
+pull request merged at that commit so Release Please can propose the
+next version.
 
 If CI or asset generation fails, the version commit stays on `main`
 and there is no tag or public release. Fix transient failures by
 rerunning the failed jobs on the original Actions run. Release Please
 waits for the manifest's version to have a tag before proposing another
-release. If the merged commit itself needs a code fix, revert the release
-pull request, merge the fix, and let Release Please propose again.
+release. If publication succeeded but labeling failed, rerun the failed
+job on the original Actions run to finish updating the labels.
+If an unpublished release commit needs a code fix, open a pull request
+to revert it with the title `revert: undo release <version>`. Remove
+`autorelease: pending` from the original merged release pull request
+before merging the revert, then merge the fix. The version downgrade
+skips publication and Release Please can propose again.
 If an interrupted upload leaves a draft, check it in Releases and
 remove the incomplete draft before rerunning publication.
 

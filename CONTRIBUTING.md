@@ -72,6 +72,32 @@ machines are green. CI tests the resulting commit again and publishes the
 release, tag, and checksum together. See [Releasing](docs/releasing.md)
 for the repository settings, rehearsal, and failure recovery.
 
+For a dry run from a clean Linux checkout, run
+`tools/release/build-assets.sh v0.1.0 /path/to/output` to build the same
+assets locally. Release archives retain the hello example inputs and omit
+repository test sources and fixtures. In shared BUILD files, put the
+repository-only declarations below `# Repository tests` so the release script
+can omit them from the archived copy.
+
+## Registry dry run
+
+The [Publish to BCR templates](https://github.com/bazel-contrib/publish-to-bcr/tree/main/templates)
+in [`.bcr/`](.bcr/) use the tagged release archive and its versioned directory.
+The presubmit resolves the public toolchain type and builds the hello plugin
+from the archive on the supported platforms.
+
+Use Publish to BCR's `create-entry` command with a disposable local clone of
+the registry. Pass `.bcr` as `--templates-dir` and the directory containing the
+release archive as `--local-artifact-path`. Set `--github-repository` to
+`selamy-labs/rules_apm` and pass the release's tag and module version using
+`--tag` and `--module-version`. From the local registry, run
+`bazel run --jobs=4 //tools:bcr_validation -- --check=rules_apm@0.1.0`
+with the version from the dry run.
+
+The checked-in maintainer display name, GitHub login, and ID are intentionally
+invalid placeholders. Maintainer validation requires an approved public
+identity before a registry submission.
+
 ## Python checks
 
 Format Python files with Black 26.12.0 and sort imports in the Google style with

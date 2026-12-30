@@ -3,11 +3,16 @@ name: Release
 on:
   workflow_call:
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   publish:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -28,9 +33,10 @@ jobs:
           if ! git cat-file -e "HEAD^:$manifest"; then
             exit 0
           fi
-          previous=$(git show "HEAD^:$manifest" | jq -er '."."')
-          version=$(jq -er '."." | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' "$manifest")
-          if [[ "$previous" != "$version" ]]; then
+          stable_version='."." | select(test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))'
+          previous=$(git show "HEAD^:$manifest" | jq -er "$stable_version")
+          version=$(jq -er "$stable_version" "$manifest")
+          if [[ "$previous" != "$version" ]] && printf '%s\n%s\n' "$previous" "$version" | sort -V -C; then
             echo "tag=v$version" >> "$GITHUB_OUTPUT"
           fi
       - name: Build release assets
@@ -40,7 +46,7 @@ jobs:
         run: |
           tools/release/install-buildozer.sh "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP:$PATH"
-          tools/release/build-versioned-assets.sh "$RELEASE_TAG" "$RUNNER_TEMP/release"
+          tools/release/build-assets.sh "$RELEASE_TAG" "$RUNNER_TEMP/release"
       - name: Publish GitHub release
         if: steps.release.outputs.tag != ''
         env:
@@ -50,7 +56,8 @@ jobs:
         working-directory: ${{ runner.temp }}/release
         run: |
           ref="refs/tags/$RELEASE_TAG"
-          tagged_commit=$(git -C "$GITHUB_WORKSPACE" ls-remote --sort=refname origin "$ref" "$ref^{}" | cut -f1 | tail -1)
+          tags=$(git -C "$GITHUB_WORKSPACE" ls-remote --sort=refname origin "$ref" "$ref^{}")
+          tagged_commit=$(cut -f1 <<< "$tags" | tail -1)
           if [[ -n "$tagged_commit" && "$tagged_commit" != "$GITHUB_SHA" ]]; then
             echo 'The remote tag must point to the tested commit.' >&2
             exit 1
@@ -74,6 +81,22 @@ jobs:
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "${target[@]}" \
             --title "$RELEASE_TAG" --notes-file notes.md "$archive" "$archive.sha256"
 
+      - name: Mark the published release pull request as tagged
+        if: github.ref == 'refs/heads/main' && steps.release.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pulls=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            jq -r --arg sha "$GITHUB_SHA" '.[] |
+              select(.merged_at and .base.ref == "main" and .merge_commit_sha == $sha) |
+              select(any(.labels[]; .name == "autorelease: pending")) | .number')
+          for number in $pulls; do
+            labels="repos/$GITHUB_REPOSITORY/issues/$number/labels"
+            gh api --method POST "$labels" -f 'labels[]=autorelease: tagged' |
+              jq -e 'any(.[]; .name == "autorelease: tagged")' > /dev/null
+            gh api --method DELETE "$labels/autorelease%3A%20pending" > /dev/null
+          done
+
   propose:
     if: github.ref == 'refs/heads/main'
     needs: publish
@@ -88,13 +111,21 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - name: Confirm the manifest version is released
+      - name: Confirm release proposal prerequisites
         id: baseline
+        env:
+          RELEASE_PLEASE_ENABLED: ${{ vars.RELEASE_PLEASE_ENABLED }}
         run: |
+          if [[ "$RELEASE_PLEASE_ENABLED" != true ]]; then
+            echo 'Release Please is paused: enable Actions pull request creation and set the repository Actions variable RELEASE_PLEASE_ENABLED=true.'
+            exit 0
+          fi
           version=$(jq -er '."."' .release-please-manifest.json)
           tag=$(git ls-remote --refs origin "refs/tags/v$version")
           if [[ -n "$tag" ]]; then
             echo 'published=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "Release Please is waiting for the published tag v$version."
           fi
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         if: steps.baseline.outputs.published == 'true'

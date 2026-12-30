@@ -4,15 +4,26 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const { Manifest } = require("release-please");
+const { load } = require("js-yaml");
+const { Manifest, setLogger } = require("release-please");
 
 const manifestFile = ".release-please-manifest.json";
 const repository = { owner: "selamy-labs", repo: "rules_apm" };
 const read = (file) => fs.readFileSync(file, "utf8");
 
-async function propose(version, commits, releaseSha = "0".repeat(40)) {
+// Keep Release Please's output off the native test runner's result stream.
+const logger = { trace() {}, debug() {}, info() {}, warn() {}, error() {} };
+setLogger(logger);
+
+async function planner(
+  version,
+  commits,
+  releaseSha = "0".repeat(40),
+  api = {},
+) {
   const release = { tagName: `v${version}`, sha: releaseSha, name: version };
   const git = {
+    ...api,
     repository,
     getFileJson: async (file) =>
       file === manifestFile ? { ".": version } : JSON.parse(read(file)),
@@ -28,17 +39,11 @@ async function propose(version, commits, releaseSha = "0".repeat(40)) {
       };
     },
   };
-  const manifest = await Manifest.fromManifest(
-    git,
-    "main",
-    undefined,
-    undefined,
-    {
-      logger: { debug() {}, info() {}, warn() {}, error() {} },
-    },
-  );
+  return Manifest.fromManifest(git, "main", undefined, undefined, { logger });
+}
 
-  return manifest.buildPullRequests();
+async function propose(version, commits, releaseSha) {
+  return (await planner(version, commits, releaseSha)).buildPullRequests();
 }
 
 function commit(message) {
@@ -125,49 +130,210 @@ function testFiles() {
 }
 
 function testAssets() {
-  test("packages the notes for the proposed version", async (t) => {
-    const current = JSON.parse(read(manifestFile))["."];
-    const [pull] = await propose(current, [commit("fix: repair the bundle")]);
+  for (const level of [2, 3]) {
+    test(`packages only the proposed notes from a linked H${level} heading`, async (t) => {
+      const current = JSON.parse(read(manifestFile))["."];
+      const [pull] = await propose(current, [commit("fix: repair the bundle")]);
+      const fixture = fs.mkdtempSync(
+        path.join(os.tmpdir(), "rules-apm-release-"),
+      );
+      t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+      const git = (...args) => execFileSync("git", args, { cwd: fixture });
+      const files = updateFiles(pull, current);
+      files["CHANGELOG.md"] = files["CHANGELOG.md"]
+        .replace(/^#{2,3}(?= \[)/m, "#".repeat(level))
+        .replace(
+          `\n## ${current}\n`,
+          `\n### [${current}](https://example.org/older) (2026-01-01)\n\n- Older release notes\n`,
+        );
+      for (const file of [
+        "apm/BUILD.bazel",
+        "apm/private/BUILD.bazel",
+        "apm/private/releases.bzl",
+        "examples/hello/BUILD.bazel",
+      ]) {
+        files[file] = read(file);
+      }
+      for (const [file, contents] of Object.entries(files)) {
+        fs.mkdirSync(path.join(fixture, path.dirname(file)), {
+          recursive: true,
+        });
+        fs.writeFileSync(path.join(fixture, file), contents);
+      }
+      fs.cpSync("tools/release", path.join(fixture, "tools/release"), {
+        recursive: true,
+      });
+      git("init", "--quiet");
+      git("add", ".");
+      git(
+        "-c",
+        "user.name=Release Test",
+        "-c",
+        "user.email=release@example.org",
+        "commit",
+        "--quiet",
+        "-m",
+        "fixture",
+      );
+
+      execFileSync(
+        "tools/release/build-assets.sh",
+        [`v${pull.version}`, "dist"],
+        {
+          cwd: fixture,
+        },
+      );
+
+      assert.deepEqual(
+        read(path.join(fixture, "dist/notes.md")).match(
+          /repair the bundle|Older release notes/g,
+        ),
+        ["repair the bundle"],
+      );
+    });
+  }
+}
+
+function publishStep(name) {
+  const workflow = load(read(".github/workflows/release.yml"));
+  return workflow.jobs.publish.steps.find((step) => step.name === name).run;
+}
+
+function testVersionDirection() {
+  test("selects only strictly increasing stable versions", (t) => {
     const fixture = fs.mkdtempSync(
-      path.join(os.tmpdir(), "rules-apm-release-"),
+      path.join(os.tmpdir(), "rules-apm-version-"),
     );
     t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
     const git = (...args) => execFileSync("git", args, { cwd: fixture });
-    const files = updateFiles(pull, current);
-    files["apm/private/releases.bzl"] = read("apm/private/releases.bzl");
-    for (const [file, contents] of Object.entries(files)) {
-      fs.mkdirSync(path.join(fixture, path.dirname(file)), { recursive: true });
-      fs.writeFileSync(path.join(fixture, file), contents);
-    }
-    fs.cpSync("tools/release", path.join(fixture, "tools/release"), {
-      recursive: true,
-    });
+    const output = path.join(fixture, "output");
+    const select = publishStep("Select the release to publish");
+    const versions = ["0.1.9", "0.1.10", "0.2.0", "0.10.0", "1.0.0"];
     git("init", "--quiet");
-    git("add", ".");
-    git(
-      "-c",
-      "user.name=Release Test",
-      "-c",
-      "user.email=release@example.org",
-      "commit",
-      "--quiet",
-      "-m",
-      "fixture",
+    git("config", "user.name", "Release Test");
+    git("config", "user.email", "release@example.org");
+    const recordVersion = (version) => {
+      fs.writeFileSync(
+        path.join(fixture, manifestFile),
+        JSON.stringify({ ".": version }),
+      );
+      git("add", manifestFile);
+      git("commit", "--quiet", "--allow-empty", "-m", version);
+    };
+
+    const selected = versions.flatMap((previous) =>
+      versions.map((version) => {
+        recordVersion(previous);
+        recordVersion(version);
+        fs.writeFileSync(output, "");
+        execFileSync("bash", ["-eo", "pipefail", "-c", select], {
+          cwd: fixture,
+          env: { ...process.env, REF_TYPE: "branch", GITHUB_OUTPUT: output },
+        });
+        return read(output).trim();
+      }),
     );
 
-    execFileSync(
-      "tools/release/build-versioned-assets.sh",
-      [`v${pull.version}`, "dist"],
-      {
-        cwd: fixture,
-      },
-    );
-
-    assert.match(
-      read(path.join(fixture, "dist/notes.md")),
-      /repair the bundle/,
+    assert.deepEqual(
+      selected,
+      versions.flatMap((_, previous) =>
+        versions.map((version, index) =>
+          index > previous ? `tag=v${version}` : "",
+        ),
+      ),
     );
   });
+}
+
+function testNextRelease() {
+  for (const markPublished of [false, true]) {
+    test(`next release proposal after publication with label repair=${markPublished}`, async () => {
+      const current = "0.1.0";
+      const [previous] = await propose(current, [
+        commit("fix: repair the bundle"),
+      ]);
+      const sha = "a".repeat(40);
+      const merged = {
+        number: 12,
+        title: previous.title.toString(),
+        body: previous.body.toString(),
+        labels: previous.labels,
+      };
+      const manifest = await planner(
+        previous.version.toString(),
+        [commit("fix: handle the next bundle")],
+        sha,
+        {
+          async *pullRequestIterator(_branch, state) {
+            if (state === "MERGED") yield merged;
+          },
+          async createPullRequest(pull) {
+            return pull;
+          },
+        },
+      );
+
+      if (markPublished) {
+        const repair = publishStep(
+          "Mark the published release pull request as tagged",
+        );
+        const published = {
+          number: merged.number,
+          merged_at: "2026-01-01",
+          base: { ref: "main" },
+          merge_commit_sha: sha,
+          labels: merged.labels.map((name) => ({ name })),
+        };
+        const pulls = JSON.stringify([
+          published,
+          { ...published, number: 13, merge_commit_sha: "b".repeat(40) },
+        ]);
+        const changes = execFileSync(
+          "bash",
+          [
+            "-eo",
+            "pipefail",
+            "-c",
+            `
+          gh() {
+            case "$*" in
+              "api --paginate repos/example/project/commits/$GITHUB_SHA/pulls")
+                printf '%s\\n' "$PR_FIXTURE" ;;
+              "api --method POST repos/example/project/issues/12/labels -f labels[]=autorelease: tagged")
+                printf 'tagged\\n' >&3
+                printf '%s\\n' '[{"name":"autorelease: tagged"},{"name":"autorelease: pending"}]' ;;
+              "api --method DELETE repos/example/project/issues/12/labels/autorelease%3A%20pending")
+                printf 'pending removed\\n' >&3 ;;
+              *) return 1 ;;
+            esac
+          }
+          exec 3>&1
+          ${repair}
+        `,
+          ],
+          {
+            encoding: "utf8",
+            env: {
+              ...process.env,
+              GITHUB_SHA: sha,
+              GITHUB_REPOSITORY: "example/project",
+              PR_FIXTURE: pulls,
+            },
+          },
+        );
+        merged.labels =
+          changes === "tagged\npending removed\n"
+            ? ["autorelease: tagged"]
+            : merged.labels;
+      }
+      const pulls = await manifest.createPullRequests();
+
+      assert.deepEqual(
+        pulls.map((pull) => pull.title),
+        markPublished ? ["chore(main): release 0.1.2"] : [],
+      );
+    });
+  }
 }
 
 async function dryRun() {
@@ -203,6 +369,8 @@ async function main() {
   testBumps();
   testFiles();
   testAssets();
+  testVersionDirection();
+  testNextRelease();
 }
 
 main().catch((error) => {
