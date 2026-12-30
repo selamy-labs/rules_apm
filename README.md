@@ -20,35 +20,46 @@ access during packing, so an image build can use the bundle as an input.
 ## Install
 
 Until the Bazel Central Registry entry is published, add this to `MODULE.bazel`.
+Copy the SHA-256 from the checksum file attached to the [release][release-page].
 
+<!-- x-release-please-start-version -->
 ```starlark
-bazel_dep(name = "rules_apm", version = "0.1.0")
+rules_apm_version = "0.1.0"
+bazel_dep(name = "rules_apm", version = rules_apm_version)
 archive_override(
     module_name = "rules_apm",
-    urls = ["https://github.com/selamy-labs/rules_apm/releases/download/v0.1.0/rules_apm-0.1.0.tar.gz"],
-    sha256 = "8c84a459c8dd0925ad89f6cc366190ec666d51b32dc0d7fcbfce330c180aee55",
-    strip_prefix = "rules_apm-0.1.0",
+    urls = ["https://github.com/selamy-labs/rules_apm/releases/download/v{0}/rules_apm-{0}.tar.gz".format(rules_apm_version)],
+    sha256 = "<SHA-256 from the release checksum file>",
+    strip_prefix = "rules_apm-" + rules_apm_version,
 )
 ```
-
-The release workflow publishes the [SHA-256 checksum file][release-checksum].
+<!-- x-release-please-end -->
 
 Once the registry entry is published, this line alone will install the module.
 
+<!-- x-release-please-start-version -->
 ```starlark
 bazel_dep(name = "rules_apm", version = "0.1.0")
 ```
+<!-- x-release-please-end -->
 
 ## Quick start
 
 In an empty directory, download the release source archive and extract
 [the hello example](examples/hello), which CI builds and tests.
 
+<!-- x-release-please-start-version -->
 ```sh
-curl -fLO https://github.com/selamy-labs/rules_apm/releases/download/v0.1.0/rules_apm-0.1.0.tar.gz
-tar -xzf rules_apm-0.1.0.tar.gz --strip-components=2 rules_apm-0.1.0/examples/hello
-cd hello
+version=0.1.0
+archive="rules_apm-$version.tar.gz"
+url="https://github.com/selamy-labs/rules_apm/releases/download/v$version/$archive"
+curl -fLO "$url" &&
+  curl -fLO "$url.sha256" &&
+  shasum -a 256 -c "$archive.sha256" &&
+  tar -xzf "$archive" --strip-components=2 "rules_apm-$version/examples/hello" &&
+  cd hello
 ```
+<!-- x-release-please-end -->
 
 Open `MODULE.bazel` in the current directory. Replace the `rules_apm`
 `bazel_dep` and the `local_path_override` block with the `rules_apm`
@@ -107,4 +118,6 @@ patch number to zero. Compatible changes raise the patch number. See the
 
 [apm]: https://github.com/microsoft/apm
 [apm-release]: https://github.com/microsoft/apm/releases/tag/v1.0.2
-[release-checksum]: https://github.com/selamy-labs/rules_apm/releases/download/v0.1.0/rules_apm-0.1.0.tar.gz.sha256
+<!-- x-release-please-start-version -->
+[release-page]: https://github.com/selamy-labs/rules_apm/releases/tag/v0.1.0
+<!-- x-release-please-end -->
