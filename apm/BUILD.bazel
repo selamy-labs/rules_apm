@@ -1,4 +1,6 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load(":defs.bzl", "apm_pack")
 
 exports_files(["defs.bzl"])
 
@@ -11,4 +13,58 @@ bzl_library(
     name = "defs",
     srcs = ["defs.bzl"],
     visibility = ["//docs:__pkg__"],
+)
+
+_PACK_SRCS = glob([
+    "testdata/.agents/skills/**",
+    "testdata/skills/**",
+])
+
+apm_pack(
+    name = "pack_fixture",
+    testonly = True,
+    srcs = _PACK_SRCS,
+    lockfile = "testdata/apm.lock.yaml",
+    manifest = "testdata/apm.yml",
+)
+
+apm_pack(
+    name = "pack_fixture_repeat",
+    testonly = True,
+    srcs = _PACK_SRCS,
+    lockfile = "testdata/apm.lock.yaml",
+    manifest = "testdata/apm.yml",
+)
+
+filegroup(
+    name = "pack_fixture_directory",
+    testonly = True,
+    srcs = [":pack_fixture"],
+    output_group = "directory",
+)
+
+filegroup(
+    name = "pack_fixture_inventory",
+    testonly = True,
+    srcs = [":pack_fixture"],
+    output_group = "packed_primitives",
+)
+
+py_test(
+    name = "pack_test",
+    testonly = True,
+    srcs = ["pack_test.py"],
+    args = [
+        "$(rlocationpath :pack_fixture)",
+        "$(rlocationpath :pack_fixture_repeat)",
+        "$(rlocationpath :pack_fixture_directory)",
+        "$(rlocationpath :pack_fixture_inventory)",
+    ],
+    data = [
+        ":pack_fixture",
+        ":pack_fixture_directory",
+        ":pack_fixture_inventory",
+        ":pack_fixture_repeat",
+    ],
+    deps = ["@rules_python//python/runfiles"],
 )
