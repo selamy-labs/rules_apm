@@ -20,10 +20,18 @@ def known_part_paths_v1(inventory):
 
 
 class PackTest(unittest.TestCase):
+    def __init__(
+        self, method_name: str, archives: list[str], directory: str, inventory: str
+    ) -> None:
+        super().__init__(method_name)
+        self.archives = archives
+        self.directory = directory
+        self.inventory = inventory
+
     def test_plugin_archive_contains_declared_and_locked_content(self):
         root = "sample-sorting-0.1.0/"
         runfiles_env = runfiles.Create()
-        with tarfile.open(runfiles_env.Rlocation(ARCHIVES[0]), "r:gz") as archive:
+        with tarfile.open(runfiles_env.Rlocation(self.archives[0]), "r:gz") as archive:
             entries = sorted(member.name for member in archive if member.isfile())
 
         self.assertEqual(
@@ -40,7 +48,7 @@ class PackTest(unittest.TestCase):
 
     def test_archives_match_the_canonical_fixture(self):
         runfiles_env = runfiles.Create()
-        for location in ARCHIVES:
+        for location in self.archives:
             with self.subTest(archive=location):
                 path = pathlib.Path(runfiles_env.Rlocation(location))
 
@@ -57,7 +65,7 @@ class PackTest(unittest.TestCase):
 
     def test_plugin_identity_comes_from_apm_manifest(self):
         runfiles_env = runfiles.Create()
-        with tarfile.open(runfiles_env.Rlocation(ARCHIVES[0]), "r:gz") as archive:
+        with tarfile.open(runfiles_env.Rlocation(self.archives[0]), "r:gz") as archive:
             manifest = archive.extractfile("sample-sorting-0.1.0/plugin.json")
             plugin = json.load(manifest)
 
@@ -67,10 +75,10 @@ class PackTest(unittest.TestCase):
 
     def test_directory_has_the_same_files_as_the_archive(self):
         runfiles_env = runfiles.Create()
-        directory = pathlib.Path(runfiles_env.Rlocation(DIRECTORY))
+        directory = pathlib.Path(runfiles_env.Rlocation(self.directory))
         root = "sample-sorting-0.1.0/"
 
-        with tarfile.open(runfiles_env.Rlocation(ARCHIVES[0]), "r:gz") as archive:
+        with tarfile.open(runfiles_env.Rlocation(self.archives[0]), "r:gz") as archive:
             archived = {
                 member.name.removeprefix(root): archive.extractfile(member).read()
                 for member in archive
@@ -86,7 +94,7 @@ class PackTest(unittest.TestCase):
 
     def test_inventory_lists_the_packed_primitives(self):
         runfiles_env = runfiles.Create()
-        inventory = pathlib.Path(runfiles_env.Rlocation(INVENTORY))
+        inventory = pathlib.Path(runfiles_env.Rlocation(self.inventory))
 
         packed = json.loads(inventory.read_text(encoding="utf-8"))
 
@@ -105,7 +113,7 @@ class PackTest(unittest.TestCase):
 
     def test_inventory_reader_ignores_unknown_kinds(self):
         runfiles_env = runfiles.Create()
-        inventory = pathlib.Path(runfiles_env.Rlocation(INVENTORY))
+        inventory = pathlib.Path(runfiles_env.Rlocation(self.inventory))
         packed = json.loads(inventory.read_text(encoding="utf-8"))
         packed["parts"].insert(0, {"kind": "future", "path": "extra.json"})
 
@@ -124,7 +132,7 @@ class PackTest(unittest.TestCase):
     def test_identical_inputs_pack_identical_bytes_across_actions(self):
         runfiles_env = runfiles.Create()
         first, second = [
-            pathlib.Path(runfiles_env.Rlocation(path)) for path in ARCHIVES
+            pathlib.Path(runfiles_env.Rlocation(path)) for path in self.archives
         ]
 
         first_bytes, second_bytes = first.read_bytes(), second.read_bytes()
@@ -132,7 +140,17 @@ class PackTest(unittest.TestCase):
         self.assertEqual(first_bytes, second_bytes)
 
 
+def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    archives = argv[:2]
+    directory, inventory = argv[2:]
+    methods = unittest.defaultTestLoader.getTestCaseNames(PackTest)
+    suite = unittest.TestSuite(
+        PackTest(method, archives, directory, inventory) for method in methods
+    )
+    return int(not unittest.TextTestRunner().run(suite).wasSuccessful())
+
+
 if __name__ == "__main__":
-    ARCHIVES = sys.argv[1:3]
-    DIRECTORY, INVENTORY = sys.argv[3:]
-    unittest.main(argv=[sys.argv[0]])
+    sys.exit(main())

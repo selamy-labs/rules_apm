@@ -1,4 +1,4 @@
-"""Tests for the modules-only Python import checker."""
+"""Tests for Python import and main guard checks."""
 
 import contextlib
 import io
@@ -132,6 +132,23 @@ class CheckImportsTest(unittest.TestCase):
 
                 self.assertEqual(violations == [], expected_ok)
 
+    def test_main_guard_requires_one_call(self):
+        guard = 'if __name__ == "__main__":\n'
+        diagnostic = check_imports.Violation(
+            path="script.py", line=1, message="the __main__ guard must contain one call"
+        )
+        for body, expected in (
+            ("    main()\n", []),
+            ("    sys.exit(main())\n", []),
+            ("    args = parse_args()\n    main(args)\n", [diagnostic]),
+        ):
+            with self.subTest(body=body):
+                violations = check_imports.check_source(
+                    guard + body, filename="script.py"
+                )
+
+                self.assertEqual(violations, expected)
+
     def test_cli_fails_on_pathlib_path_import_and_passes_on_module_import(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = pathlib.Path(temp_dir)
@@ -199,5 +216,9 @@ class CheckImportsTest(unittest.TestCase):
                 self.assertEqual(violations, [])
 
 
+def main() -> int:
+    return int(not unittest.main(exit=False).result.wasSuccessful())
+
+
 if __name__ == "__main__":
-    unittest.main()
+    sys.exit(main())

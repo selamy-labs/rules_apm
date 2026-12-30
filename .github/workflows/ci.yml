@@ -48,15 +48,17 @@ jobs:
           chmod +x buildifier
           cd "$GITHUB_WORKSPACE"
           git ls-files -z '*.bzl' '*BUILD.bazel' '*MODULE.bazel' '*REPO.bazel' | xargs -0 "$RUNNER_TEMP/buildifier" -mode=check
-      - name: Check Python formatting
+      - name: Check Python formatting, entry points, and complexity
         if: matrix.os == 'ubuntu-24.04'
         run: |
           python3 -m venv "$RUNNER_TEMP/python-format"
           "$RUNNER_TEMP/python-format/bin/pip" install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r .github/python-format-requirements.txt
           git ls-files -z '*.py' | xargs -0 "$RUNNER_TEMP/python-format/bin/black" --check
           git ls-files -z '*.py' | xargs -0 "$RUNNER_TEMP/python-format/bin/ruff" check
+          git ls-files -z '*.py' | xargs -0 "$RUNNER_TEMP/python-format/bin/complexipy" --max-complexity-allowed 10 --failed
           git ls-files -z '*.py' | xargs -0 python3 tools/check_imports.py
-      - run: bazelisk test --jobs=4 --lockfile_mode=error //tests:all
+          "$RUNNER_TEMP/python-format/bin/python" -m unittest complexity_test
+      - run: bazelisk test --jobs=4 --lockfile_mode=error //tests:all //tools:check_imports_test
       - run: bazelisk test --jobs=4 --lockfile_mode=error --test_output=all //:pack_test
         working-directory: examples/hello
       - if: matrix.os == 'ubuntu-24.04'

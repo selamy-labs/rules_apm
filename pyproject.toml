@@ -5,7 +5,16 @@ target-version = ["py312"]
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["I"]
+select = ["C901", "I", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-branches = 10
+max-returns = 6
+max-statements = 50
 
 [tool.ruff.lint.isort]
 force-single-line = true
