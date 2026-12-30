@@ -6,7 +6,7 @@
 
 | Precedent | How the extension works |
 | --- | --- |
-| rules_python 2.5.2 `pip.parse` | `_extension_impl` turns parsed requirements into lazy `whl_library` spokes and a named hub of package aliases. [`python/private/pypi/extension.bzl`](https://github.com/bazel-contrib/rules_python/blob/2.5.2/python/private/pypi/extension.bzl) |
+| rules_python 2.5.2 `pip.parse` | `_pip_impl` turns parsed requirements into lazy `whl_library` spokes and a named hub of package aliases. [`python/private/pypi/extension.bzl`](https://github.com/bazel-contrib/rules_python/blob/2.5.2/python/private/pypi/extension.bzl) |
 | rules_js v3.6.1 `npm_translate_lock` | The Bzlmod handler parses and verifies the pnpm lock and calls `npm_import` for each resolved package with its integrity and dependencies. A hub supplies the linking entry points. [`npm/extensions.bzl`](https://github.com/aspect-build/rules_js/blob/v3.6.1/npm/extensions.bzl) |
 | Gazelle v1.0.0-beta.2 `go_deps.from_file` | Reads `go.mod` or `go.work` and companion sums, selects module versions across modules, and declares `go_repository` with version and sum or a local replacement. [`internal/bzlmod/go_deps.bzl`](https://github.com/bazel-contrib/bazel-gazelle/blob/v1.0.0-beta.2/internal/bzlmod/go_deps.bzl) |
 | rules_rust 0.76.2 `crate.from_cargo` | Supplies manifest labels and `Cargo.lock` to `cargo-bazel` and generates a hub and per-crate repositories. It also supports a separate rendering lock. [`crate_universe/extensions.bzl`](https://github.com/bazelbuild/rules_rust/blob/0.76.2/crate_universe/extensions.bzl) |

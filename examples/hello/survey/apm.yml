@@ -1,0 +1,6 @@
+name: survey
+version: 0.1.0
+dependencies:
+  apm:
+    - selamy-labs/rules_apm/apm/testdata/skills/Zebra#d800d55314bee60d9c27f2be5af94fd44228db7b
+    - ../kiln

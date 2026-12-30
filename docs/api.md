@@ -10,10 +10,26 @@ The public toolchain type is `@rules_apm//apm:toolchain_type`. The module
 registers its platform toolchains through `@rules_apm//apm/toolchains:all`.
 
 The module uses `use_extension("@rules_apm//:extensions.bzl", "apm")` to fetch
-the pinned APM distributions. The extension takes no tags. It generates
+the pinned APM distributions. It generates
 `apm_darwin_arm64`, `apm_darwin_x86_64`, `apm_linux_arm64`,
 `apm_linux_x86_64`, and `apm_windows_x86_64`. Use `use_repo` to import any
 of these repositories you reference directly.
+
+Use `apm.from_lock(manifest = "//app:apm.yml", lockfile = "//app:apm.lock.yaml")`
+and `use_repo(apm, "apm_deps")` to import a dependency hub. Pass `name` to
+choose a different hub name. Names must be unique across modules using the
+extension. `@apm_deps//:files` exposes the verified dependency inputs.
+
+The hub supports direct dependencies written by APM 1.0.2 in a version 4
+lock. Use `owner/repo#commit` for a GitHub APM package, or
+`owner/repo/path/to/skill#commit` for a standalone skill directory. Use a
+full Git commit. Local package paths such as `../kiln` bind to a same-module
+`//kiln:apm_files` target including its manifest and package files. Allow the
+hub to see that target. The build verifies those files against the lock.
+
+When declarations change, run APM 1.0.2's `apm lock` from the directory
+containing `apm.yml`. Repository setup downloads GitHub archives and verifies
+their package payloads. Build actions use declared files offline.
 
 <a id="apm_pack"></a>
 

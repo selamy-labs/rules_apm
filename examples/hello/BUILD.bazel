@@ -19,3 +19,15 @@ py_test(
     data = [":plugin"],
     deps = ["@rules_python//python/runfiles"],
 )
+
+filegroup(
+    name = "locked_dependency_files",
+    srcs = ["@survey_deps//:files"],
+)
+
+py_test(
+    name = "lock_test",
+    srcs = ["lock_test.py"],
+    args = ["$(rlocationpaths :locked_dependency_files)"],
+    data = [":locked_dependency_files"],
+)

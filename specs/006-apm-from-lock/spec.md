@@ -43,6 +43,6 @@
 ## Clarifications
 
 The first slice exposes verified source files. It accepts direct,
-full-repository GitHub dependencies and same-module local package
+GitHub packages or standalone skill directories and same-module local package
 directories in a version 4 lock. Transitive resolution, additional source
 formats, and constructing APM's offline deployment view follow separately.

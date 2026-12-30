@@ -7,3 +7,11 @@ local_path_override(
 )
 
 bazel_dep(name = "rules_python", version = "1.9.0", dev_dependency = True)
+
+apm = use_extension("@rules_apm//:extensions.bzl", "apm")
+apm.from_lock(
+    name = "survey_deps",
+    lockfile = "//survey:apm.lock.yaml",
+    manifest = "//survey:apm.yml",
+)
+use_repo(apm, "survey_deps")
