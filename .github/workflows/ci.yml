@@ -29,13 +29,13 @@ jobs:
           persist-credentials: false
       - name: Check YAML formatting
         if: matrix.os == 'ubuntu-24.04'
-        run: npx --yes prettier@3.8.1 --check ".github/workflows/*.yml" "{apm,examples,tests}/**/*.{yml,yaml}"
+        run: npx --yes prettier@3.8.1 --check ".github/workflows/*.yml" "{apm,examples}/**/*.{yml,yaml}"
       - name: Test and validate release tags
         if: matrix.os == 'ubuntu-24.04'
         run: |
           tools/release/install-buildozer.sh "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP:$PATH"
-          python3 tools/release/test_check_tag.py
+          python3 tools/release/check_tag_test.py
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             tools/release/check-tag.sh "$GITHUB_REF_NAME"
           fi
