@@ -70,3 +70,15 @@ changelog notes with the supported Bazel range and default APM version.
 For a dry run from a clean Linux checkout, run
 `tools/release/build-assets.sh v0.1.0 /path/to/output` to build the same
 assets locally.
+
+## Python formatting
+
+Format Python files with Black 26.12.0 and sort imports in the Google style with
+Ruff 0.17.8 (`pyproject.toml`). Only modules and packages may be imported,
+except from `typing`, `collections.abc`, and `typing_extensions`.
+
+```sh
+ruff check --fix . && black .
+```
+
+Run `python3 tools/check_imports.py` to check the modules-only import rule.

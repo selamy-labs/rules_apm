@@ -2,10 +2,10 @@
 
 import hashlib
 import json
+import pathlib
 import sys
 import tarfile
 import unittest
-from pathlib import Path, PurePosixPath
 
 from python.runfiles import runfiles
 
@@ -42,7 +42,7 @@ class PackTest(unittest.TestCase):
         runfiles_env = runfiles.Create()
         for location in ARCHIVES:
             with self.subTest(archive=location):
-                path = Path(runfiles_env.Rlocation(location))
+                path = pathlib.Path(runfiles_env.Rlocation(location))
 
                 with tarfile.open(path, "r:gz") as archive:
                     entries = archive.getnames()
@@ -52,7 +52,7 @@ class PackTest(unittest.TestCase):
 
                 self.assertEqual(
                     (entries, digest),
-                    (sorted(entries, key=PurePosixPath), FIXTURE_SHA256),
+                    (sorted(entries, key=pathlib.PurePosixPath), FIXTURE_SHA256),
                 )
 
     def test_plugin_identity_comes_from_apm_manifest(self):
@@ -67,7 +67,7 @@ class PackTest(unittest.TestCase):
 
     def test_directory_has_the_same_files_as_the_archive(self):
         runfiles_env = runfiles.Create()
-        directory = Path(runfiles_env.Rlocation(DIRECTORY))
+        directory = pathlib.Path(runfiles_env.Rlocation(DIRECTORY))
         root = "sample-sorting-0.1.0/"
 
         with tarfile.open(runfiles_env.Rlocation(ARCHIVES[0]), "r:gz") as archive:
@@ -86,7 +86,7 @@ class PackTest(unittest.TestCase):
 
     def test_inventory_lists_the_packed_primitives(self):
         runfiles_env = runfiles.Create()
-        inventory = Path(runfiles_env.Rlocation(INVENTORY))
+        inventory = pathlib.Path(runfiles_env.Rlocation(INVENTORY))
 
         packed = json.loads(inventory.read_text(encoding="utf-8"))
 
@@ -105,7 +105,7 @@ class PackTest(unittest.TestCase):
 
     def test_inventory_reader_ignores_unknown_kinds(self):
         runfiles_env = runfiles.Create()
-        inventory = Path(runfiles_env.Rlocation(INVENTORY))
+        inventory = pathlib.Path(runfiles_env.Rlocation(INVENTORY))
         packed = json.loads(inventory.read_text(encoding="utf-8"))
         packed["parts"].insert(0, {"kind": "future", "path": "extra.json"})
 
@@ -123,7 +123,9 @@ class PackTest(unittest.TestCase):
 
     def test_identical_inputs_pack_identical_bytes_across_actions(self):
         runfiles_env = runfiles.Create()
-        first, second = [Path(runfiles_env.Rlocation(path)) for path in ARCHIVES]
+        first, second = [
+            pathlib.Path(runfiles_env.Rlocation(path)) for path in ARCHIVES
+        ]
 
         first_bytes, second_bytes = first.read_bytes(), second.read_bytes()
 

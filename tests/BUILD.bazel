@@ -1,3 +1,4 @@
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//apm:defs.bzl", "apm_pack")
 load(":analysis_test.bzl", "directory_test", "lock_input_test", "output_test", "outside_project_test")
 
@@ -39,4 +40,10 @@ outside_project_test(
 test_suite(
     name = "pack_inventory_tests",
     tests = ["//apm/private:pack_inventory_test"],
+)
+
+py_test(
+    name = "check_imports_test",
+    srcs = ["check_imports_test.py"],
+    deps = ["//tools:check_imports"],
 )
