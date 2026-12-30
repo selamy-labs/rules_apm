@@ -49,3 +49,9 @@ the source archive is built.
 [rules-pkg]: https://github.com/bazelbuild/rules_pkg
 [rules-pkg-releases]: https://github.com/bazelbuild/rules_pkg/releases
 [rules-python]: https://github.com/bazel-contrib/rules_python/blob/main/docs/toolchains.md
+
+## Lockfile dependencies
+
+The [lockfile specification](../specs/006-apm-from-lock/spec.md) and
+[implementation plan](../specs/006-apm-from-lock/plan.md) describe the Bzlmod
+interface, package verification, and offline staging.
