@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os:
+          [
+            ubuntu-24.04,
+            ubuntu-24.04-arm,
+            macos-15,
+            macos-15-intel,
+            windows-2025,
+          ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Check YAML formatting
+        if: matrix.os == 'ubuntu-24.04'
+        run: npx --yes prettier@3.8.1 --check ".github/workflows/*.yml" "{examples,tests}/**/*.{yml,yaml}"
+      - name: Check Starlark formatting
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo buildifier https://github.com/bazel-contrib/buildtools/releases/download/v8.2.1/buildifier-linux-amd64
+          echo '6ceb7b0ab7cf66fceccc56a027d21d9cc557a7f34af37d2101edb56b92fcfa1a  buildifier' | sha256sum --check
+          chmod +x buildifier
+          cd "$GITHUB_WORKSPACE"
+          git ls-files -z '*.bzl' '*BUILD.bazel' '*MODULE.bazel' '*REPO.bazel' | xargs -0 "$RUNNER_TEMP/buildifier" -mode=check
+      - run: bazelisk test --jobs=4 --lockfile_mode=error //tests:all
+      - run: bazelisk test --jobs=4 --lockfile_mode=error //:pack_test
+        working-directory: examples/hello
+      - if: matrix.os == 'ubuntu-24.04'
+        run: |
+          bazelisk build --jobs=4 --lockfile_mode=error //docs:api
+          sed -z 's/\n\+$/\n/' bazel-bin/docs/api.generated.md | diff -u docs/api.md -

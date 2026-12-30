@@ -1,0 +1,6 @@
+name: sample-sorting
+version: 0.1.0
+description: An example plugin for sorting an invented collection of rock samples.
+dependencies:
+  apm:
+    - example.invalid/field-kit/rock-labels

@@ -1,0 +1,52 @@
+load("@rules_apm//apm:defs.bzl", "apm_pack")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+apm_pack(
+    name = "plugin",
+    srcs = glob([
+        "skills/**",
+        ".agents/skills/**",
+    ]),
+    lockfile = "apm.lock.yaml",
+    manifest = "apm.yml",
+)
+
+apm_pack(
+    name = "plugin_repeat",
+    srcs = glob([
+        ".agents/skills/**",
+        "skills/**",
+    ]),
+    lockfile = "apm.lock.yaml",
+    manifest = "apm.yml",
+)
+
+filegroup(
+    name = "plugin_directory",
+    srcs = [":plugin"],
+    output_group = "directory",
+)
+
+filegroup(
+    name = "plugin_inventory",
+    srcs = [":plugin"],
+    output_group = "packed_primitives",
+)
+
+py_test(
+    name = "pack_test",
+    srcs = ["pack_test.py"],
+    args = [
+        "$(rlocationpath :plugin)",
+        "$(rlocationpath :plugin_repeat)",
+        "$(rlocationpath :plugin_directory)",
+        "$(rlocationpath :plugin_inventory)",
+    ],
+    data = [
+        ":plugin",
+        ":plugin_directory",
+        ":plugin_inventory",
+        ":plugin_repeat",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)

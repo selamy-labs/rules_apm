@@ -1,0 +1,9 @@
+module(name = "apm_hello")
+
+bazel_dep(name = "rules_apm", version = "0.1.0")
+local_path_override(
+    module_name = "rules_apm",
+    path = "../..",
+)
+
+bazel_dep(name = "rules_python", version = "1.9.0", dev_dependency = True)
