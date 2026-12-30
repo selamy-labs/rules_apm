@@ -1,0 +1,12 @@
+load("@stardoc//stardoc:stardoc.bzl", "stardoc")
+
+stardoc(
+    name = "api",
+    out = "api.generated.md",
+    input = "//apm:defs.bzl",
+    symbol_names = [
+        "ApmPackInfo",
+        "apm_pack",
+    ],
+    deps = ["//apm:defs"],
+)

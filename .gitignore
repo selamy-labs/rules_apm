@@ -1,0 +1,4 @@
+/bazel-*
+/examples/hello/bazel-*
+
+__pycache__/

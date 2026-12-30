@@ -1,0 +1,8 @@
+load(":toolchain.bzl", "declare_toolchains")
+
+toolchain_type(
+    name = "type",
+    visibility = ["//visibility:public"],
+)
+
+declare_toolchains(name = "apm")

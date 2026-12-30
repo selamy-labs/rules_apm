@@ -1,0 +1,37 @@
+load("//apm:defs.bzl", "apm_pack")
+load(":analysis_test.bzl", "directory_test", "lock_input_test", "output_test", "outside_project_test")
+
+apm_pack(
+    name = "plugin",
+    lockfile = "project/apm.lock.yaml",
+    manifest = "project/apm.yml",
+    tags = ["manual"],
+)
+
+apm_pack(
+    name = "invalid",
+    srcs = ["analysis_test.bzl"],
+    lockfile = "project/apm.lock.yaml",
+    manifest = "project/apm.yml",
+    tags = ["manual"],
+)
+
+output_test(
+    name = "output_test",
+    target_under_test = ":plugin",
+)
+
+directory_test(
+    name = "directory_test",
+    target_under_test = ":plugin",
+)
+
+lock_input_test(
+    name = "lock_input_test",
+    target_under_test = ":plugin",
+)
+
+outside_project_test(
+    name = "outside_project_test",
+    target_under_test = ":invalid",
+)

@@ -1,0 +1,96 @@
+"""Build portable Agent Plugin bundles using Microsoft APM."""
+
+ApmPackInfo = provider(
+    doc = "The Agent Plugin bundle produced by `apm_pack`.",
+    fields = {
+        "archive": "The Agent Plugin `.tar.gz` File, also available via DefaultInfo.",
+        "directory": "The unpacked plugin as a Bazel directory File.",
+        "manifest_path": "The plugin manifest path relative to the directory root.",
+        "packed_primitives": "A JSON File with a sorted list of directory-relative primitive file paths.",
+    },
+)
+
+_TOOLCHAIN = Label("//apm/toolchains:type")
+
+def _project_inputs(manifest, lockfile, sources):
+    files = {"apm.yml": manifest.path, "apm.lock.yaml": lockfile.path}
+    prefix = manifest.short_path[:-len(manifest.basename)]
+    for source in sources:
+        relative = source.short_path.removeprefix(prefix)
+        if not source.short_path.startswith(prefix) or relative.startswith("../"):
+            fail("srcs must be under the manifest directory: {}".format(source.short_path))
+        if source.is_directory or relative in files:
+            fail("srcs must contain distinct files other than the manifest and lockfile: {}".format(relative))
+        files[relative] = source.path
+    return files
+
+def _apm_pack_impl(ctx):
+    tool = ctx.toolchains[_TOOLCHAIN]
+    archive = ctx.actions.declare_file(ctx.label.name + ".tar.gz")
+    directory = ctx.actions.declare_directory(ctx.label.name + ".plugin")
+    packed_primitives = ctx.actions.declare_file(ctx.label.name + ".primitives.json")
+    project = ctx.actions.declare_file(ctx.label.name + ".apm-inputs.json")
+    ctx.actions.write(project, json.encode(_project_inputs(ctx.file.manifest, ctx.file.lockfile, ctx.files.srcs)))
+
+    ctx.actions.run(
+        executable = tool.runner,
+        arguments = [
+            tool.executable.path,
+            project.path,
+            archive.path,
+            directory.path,
+            packed_primitives.path,
+        ],
+        inputs = depset(
+            [ctx.file.manifest, ctx.file.lockfile, project, tool.executable] + ctx.files.srcs,
+            transitive = [tool.runtime],
+        ),
+        outputs = [archive, directory, packed_primitives],
+        mnemonic = "ApmPack",
+        execution_requirements = {"block-network": "1"},
+        toolchain = _TOOLCHAIN,
+    )
+    return [
+        DefaultInfo(files = depset([archive])),
+        OutputGroupInfo(
+            directory = depset([directory]),
+            packed_primitives = depset([packed_primitives]),
+        ),
+        ApmPackInfo(
+            archive = archive,
+            directory = directory,
+            manifest_path = "plugin.json",
+            packed_primitives = packed_primitives,
+        ),
+    ]
+
+apm_pack = rule(
+    implementation = _apm_pack_impl,
+    doc = """Packs a locked APM project in Agent Plugins v1 format.
+
+The default output is `<name>.tar.gz`. The `directory` and `packed_primitives`
+output groups expose `<name>.plugin/` and `<name>.primitives.json`.
+
+The manifest must declare a `dependencies` mapping, which may be empty. Declare
+all local plugin files and any deployed files referenced by the lockfile in
+`srcs`. APM pack uses those files directly with marketplace output disabled.
+""",
+    attrs = {
+        "manifest": attr.label(
+            doc = "APM project manifest, staged as `apm.yml`. Its directory defines the project root.",
+            allow_single_file = [".yaml", ".yml"],
+            mandatory = True,
+        ),
+        "lockfile": attr.label(
+            doc = "Project lockfile from APM, staged as `apm.lock.yaml`.",
+            allow_single_file = [".yaml", ".yml"],
+            mandatory = True,
+        ),
+        "srcs": attr.label_list(
+            doc = "Plugin sources and deployed dependency files, relative to the manifest directory.",
+            allow_files = True,
+        ),
+    },
+    toolchains = [_TOOLCHAIN],
+    provides = [ApmPackInfo],
+)
