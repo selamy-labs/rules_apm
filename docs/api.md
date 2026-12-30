@@ -2,6 +2,19 @@
 
 Build portable Agent Plugin bundles using Microsoft APM.
 
+Implementation files under `private/` are internal.
+
+## Toolchain and module extension
+
+The public toolchain type is `@rules_apm//apm:toolchain_type`. The module
+registers its platform toolchains through `@rules_apm//apm/toolchains:all`.
+
+The module uses `use_extension("@rules_apm//:extensions.bzl", "apm")` to fetch
+the pinned APM distributions. The extension takes no tags. It generates
+`apm_darwin_arm64`, `apm_darwin_x86_64`, `apm_linux_arm64`,
+`apm_linux_x86_64`, and `apm_windows_x86_64`. Use `use_repo` to import any
+of these repositories you reference directly.
+
 <a id="apm_pack"></a>
 
 ## apm_pack
@@ -17,6 +30,14 @@ Packs a locked APM project in Agent Plugins v1 format.
 The default output is `<name>.tar.gz`. The `directory` and `packed_primitives`
 output groups expose `<name>.plugin/` and `<name>.primitives.json`.
 
+The inventory is a JSON object with integer `schema_version` (currently `1`)
+and a `parts` array. Each entry has a string `kind` and a unique,
+case-preserving, slash-separated `path` relative to the unpacked plugin
+root. Version 1 sorts entries by path with a locale-independent,
+case-sensitive comparison. It lists files under `skills/` as `skill`
+and `mcp.json` as `mcp` when packed, including empty MCP configurations.
+Version 1 readers ignore unknown fields and part kinds.
+
 The manifest must declare a `dependencies` mapping, which may be empty. Declare
 all local plugin files and any deployed files referenced by the lockfile in
 `srcs`. APM pack uses those files directly with marketplace output disabled.
@@ -28,8 +49,8 @@ all local plugin files and any deployed files referenced by the lockfile in
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="apm_pack-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="apm_pack-srcs"></a>srcs |  Plugin sources and deployed dependency files, relative to the manifest directory.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
-| <a id="apm_pack-lockfile"></a>lockfile |  Project lockfile from APM, staged as `apm.lock.yaml`.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
-| <a id="apm_pack-manifest"></a>manifest |  APM project manifest, staged as `apm.yml`. Its directory defines the project root.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+| <a id="apm_pack-lockfile"></a>lockfile |  Single YAML file for the APM project lockfile, staged as `apm.lock.yaml`.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+| <a id="apm_pack-manifest"></a>manifest |  Single YAML file for the APM project manifest, staged as `apm.yml`. Its directory defines the project root.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 
 
 <a id="ApmPackInfo"></a>
@@ -51,4 +72,4 @@ The Agent Plugin bundle produced by `apm_pack`.
 | <a id="ApmPackInfo-archive"></a>archive |  The Agent Plugin `.tar.gz` File, also available via DefaultInfo.    |
 | <a id="ApmPackInfo-directory"></a>directory |  The unpacked plugin as a Bazel directory File.    |
 | <a id="ApmPackInfo-manifest_path"></a>manifest_path |  The plugin manifest path relative to the directory root.    |
-| <a id="ApmPackInfo-packed_primitives"></a>packed_primitives |  A JSON File with a sorted list of directory-relative primitive file paths.    |
+| <a id="ApmPackInfo-packed_primitives"></a>packed_primitives |  The JSON packed parts inventory, also available via the packed_primitives output group.    |

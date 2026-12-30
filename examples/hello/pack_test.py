@@ -12,6 +12,13 @@ from python.runfiles import runfiles
 FIXTURE_SHA256 = "85ca8f29168d27312d40dc4861135f8f2f1ba431ec040c3a81b109b7c6395d98"
 
 
+def known_part_paths_v1(inventory):
+    """Read skill and MCP paths from a schema version 1 inventory."""
+    return [
+        part["path"] for part in inventory["parts"] if part["kind"] in {"skill", "mcp"}
+    ]
+
+
 class PackTest(unittest.TestCase):
     def test_plugin_archive_contains_declared_and_locked_content(self):
         root = "sample-sorting-0.1.0/"
@@ -81,7 +88,28 @@ class PackTest(unittest.TestCase):
         runfiles_env = runfiles.Create()
         inventory = Path(runfiles_env.Rlocation(INVENTORY))
 
-        paths = json.loads(inventory.read_text(encoding="utf-8"))
+        packed = json.loads(inventory.read_text(encoding="utf-8"))
+
+        self.assertEqual(
+            packed,
+            {
+                "schema_version": 1,
+                "parts": [
+                    {"kind": "mcp", "path": "mcp.json"},
+                    {"kind": "skill", "path": "skills/Zebra/SKILL.md"},
+                    {"kind": "skill", "path": "skills/rock-labels/SKILL.md"},
+                    {"kind": "skill", "path": "skills/sort-samples/SKILL.md"},
+                ],
+            },
+        )
+
+    def test_inventory_reader_ignores_unknown_kinds(self):
+        runfiles_env = runfiles.Create()
+        inventory = Path(runfiles_env.Rlocation(INVENTORY))
+        packed = json.loads(inventory.read_text(encoding="utf-8"))
+        packed["parts"].insert(0, {"kind": "future", "path": "extra.json"})
+
+        paths = known_part_paths_v1(packed)
 
         self.assertEqual(
             paths,

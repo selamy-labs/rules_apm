@@ -71,8 +71,9 @@ bazel build //:plugin --output_groups=+directory,+packed_primitives
 Look in `bazel-bin/` for `plugin.tar.gz`, the `plugin.plugin/` directory, and
 `plugin.primitives.json`. In Starlark, use `ApmPackInfo` to get the archive,
 directory artifact, manifest path (`plugin.json`, relative to the directory),
-and the JSON list of packed primitive file paths. The archive is the default
-output. The output groups also work with `filegroup`.
+and the JSON packed parts inventory. The inventory contains `schema_version`
+and a path-sorted `parts` array of `kind` and `path` entries. The archive is
+the default output. The output groups also work with `filegroup`.
 
 See the [API reference](docs/api.md) and the [standalone example](examples/hello)
 for a fixture that includes an already deployed dependency.
@@ -88,7 +89,8 @@ for a fixture that includes an already deployed dependency.
   omitted.
 - Toolchains pin [APM v1.0.2][apm-release] by SHA-256 for Linux and macOS
   (x86-64 and Arm64) and Windows (x86-64). The module registers them
-  automatically. The public module extension entry point is
+  automatically. The public toolchain type is `@rules_apm//apm:toolchain_type`.
+  The public module extension entry point is
   `use_extension("@rules_apm//:extensions.bzl", "apm")`.
 - Bazel downloads the tools during dependency setup. Packing stages only
   declared inputs, uses an isolated APM home, runs APM in offline mode, and
