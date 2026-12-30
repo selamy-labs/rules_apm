@@ -46,6 +46,24 @@ class BuildAssetsTest(unittest.TestCase):
 
         self.assertEqual(test_inputs, [])
 
+    def test_release_archive_builds_hello_plugin(self):
+        destination = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with tarfile.open(self.archives[0], "r:gz") as archive:
+            archive.extractall(destination, filter="data")
+        # The example's local override resolves to the extracted module root.
+        example = destination / self.stem / "examples" / "hello"
+        bazel = ["bazelisk", f"--output_base={destination / 'bazel-output'}"]
+        self.addCleanup(
+            subprocess.run, [*bazel, "clean", "--expunge"], cwd=example, check=True
+        )
+
+        result = subprocess.run(
+            [*bazel, "build", "--jobs=4", "--lockfile_mode=error", "//:plugin"],
+            cwd=example,
+        )
+
+        self.assertEqual(result.returncode, 0)
+
     def test_release_archive_bytes_are_reproducible(self):
         first, second = self.archives
         expected = first.read_bytes()
