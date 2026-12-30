@@ -168,6 +168,31 @@ def _check_import_from(
     return violations
 
 
+def _is_main_guard(test: ast.expr) -> bool:
+    match test:
+        case ast.Compare(
+            left=ast.Name(id="__name__"),
+            ops=[ast.Eq()],
+            comparators=[ast.Constant(value="__main__")],
+        ) | ast.Compare(
+            left=ast.Constant(value="__main__"),
+            ops=[ast.Eq()],
+            comparators=[ast.Name(id="__name__")],
+        ):
+            return True
+        case _:
+            return False
+
+
+def _check_main_guard(node: ast.If, filename: str) -> Violation | None:
+    if not _is_main_guard(node.test):
+        return None
+    match node.body:
+        case [ast.Expr(value=ast.Call())] if not node.orelse:
+            return None
+    return Violation(filename, node.lineno, "the __main__ guard must contain one call")
+
+
 def check_source(
     source: str,
     *,
@@ -186,6 +211,10 @@ def check_source(
             violations.extend(
                 _check_import_from(node, filename, repo_root, external_modules)
             )
+        elif isinstance(node, ast.If):
+            violation = _check_main_guard(node, filename)
+            if violation is not None:
+                violations.append(violation)
     violations.sort(key=lambda violation: (violation.line, violation.message))
     return violations
 
@@ -222,7 +251,7 @@ def _iter_python_files(
 
 def _parse_args(argv: collections.abc.Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Verify Python files import modules and packages only."
+        description="Check Python imports and __main__ guards."
     )
     parser.add_argument(
         "--repo-root",
@@ -263,4 +292,4 @@ def main(argv: collections.abc.Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

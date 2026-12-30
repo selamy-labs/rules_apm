@@ -3,6 +3,7 @@
 import itertools
 import json
 import pathlib
+import sys
 import tempfile
 import unittest
 
@@ -42,5 +43,9 @@ class PackInventoryTest(unittest.TestCase):
                 )
 
 
+def main() -> int:
+    return int(not unittest.main(exit=False).result.wasSuccessful())
+
+
 if __name__ == "__main__":
-    unittest.main()
+    sys.exit(main())
