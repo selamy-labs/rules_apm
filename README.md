@@ -26,13 +26,12 @@ bazel_dep(name = "rules_apm", version = "0.1.0")
 archive_override(
     module_name = "rules_apm",
     urls = ["https://github.com/selamy-labs/rules_apm/releases/download/v0.1.0/rules_apm-0.1.0.tar.gz"],
-    sha256 = "RELEASE_ARCHIVE_SHA256",
+    sha256 = "8c84a459c8dd0925ad89f6cc366190ec666d51b32dc0d7fcbfce330c180aee55",
     strip_prefix = "rules_apm-0.1.0",
 )
 ```
 
-Replace `RELEASE_ARCHIVE_SHA256` with the first field in the
-[SHA-256 checksum file][release-checksum] published by the release workflow.
+The release workflow publishes the [SHA-256 checksum file][release-checksum].
 
 Once the registry entry is published, this line alone will install the module.
 
@@ -89,6 +88,9 @@ type is `@rules_apm//apm:toolchain_type`, and the module extension is
 `apm` at `@rules_apm//:extensions.bzl`. The
 [toolchain design](docs/design.md#toolchain-design) explains how Bazel
 selects and runs the tools.
+
+With the pinned Python 3.12 toolchain, the same inputs produce identical
+bundle bytes on all supported platforms.
 
 File paths, line endings, and executable permissions can affect the bundle
 bytes. See [archive reproducibility](docs/design.md#archive-reproducibility).
