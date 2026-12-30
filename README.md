@@ -101,7 +101,8 @@ for a fixture that includes an already deployed dependency.
 The plugin archive produced by `apm_pack` preserves APM's file paths, bytes,
 and tar metadata. The rule orders entries by case-sensitive POSIX path
 components, including on Windows. The five-platform CI matrix packs the
-mixed-case example twice per runner and checks one shared SHA-256 digest.
+mixed-case example twice with each of Python 3.10.12, 3.12, and 3.14 and checks
+one shared SHA-256 digest.
 Inputs such as file line endings or executable permissions can affect what
 APM packs and therefore the digest.
 
@@ -113,9 +114,12 @@ has its own reproducibility requirement.
 Bazel 9 is the compatibility baseline so the module and its standalone example
 can share one tested bzlmod and lockfile setup. `REPO.bazel` keeps the
 standalone example out of root package discovery. CI uses the version in
-`.bazelversion`. The runner uses `rules_python` to select a pinned Python 3.12
-toolchain. The standard library handles temporary workspaces, subprocesses,
-and tar extraction across the supported platforms, including Windows.
+`.bazelversion`. The packing runner uses the Python toolchain selected for
+the Bazel execution platform and supports Python 3.10.12 or newer with
+`tarfile` extraction filters. It uses only the standard library. If your
+build configures no Python toolchain, `rules_python` downloads its hermetic
+default (Python 3.11.14 in `rules_python` 1.9.0). Bazel can reuse a compatible
+toolchain your build already uses without a separate Python download for APM.
 
 The rule layout follows [rules_pkg][rules-pkg], with separate public rules,
 examples, and generated API docs. The toolchain setup follows the bzlmod

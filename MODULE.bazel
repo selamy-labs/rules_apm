@@ -7,9 +7,6 @@ module(
 bazel_dep(name = "platforms", version = "1.0.0")
 bazel_dep(name = "rules_python", version = "1.9.0")
 
-python = use_extension("@rules_python//python/extensions:python.bzl", "python")
-python.toolchain(python_version = "3.12")
-
 apm = use_extension("//:extensions.bzl", "apm")
 use_repo(
     apm,

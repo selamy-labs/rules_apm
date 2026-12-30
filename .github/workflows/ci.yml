@@ -57,8 +57,15 @@ jobs:
           git ls-files -z '*.py' | xargs -0 "$RUNNER_TEMP/python-format/bin/ruff" check
           git ls-files -z '*.py' | xargs -0 python3 tools/check_imports.py
       - run: bazelisk test --jobs=4 --lockfile_mode=error //tests:all
-      - run: bazelisk test --jobs=4 --lockfile_mode=error --test_output=all //:pack_test
+      - name: Test plugin archive on Python 3.10.12
         working-directory: examples/hello
+        run: bazelisk test --jobs=4 --lockfile_mode=error --repo_env=RULES_APM_TEST_PYTHON=3.10.12 --test_output=all //:pack_test
+      - name: Test plugin archive on Python 3.12
+        working-directory: examples/hello
+        run: bazelisk test --jobs=4 --lockfile_mode=error --repo_env=RULES_APM_TEST_PYTHON=3.12 --test_output=all //:pack_test
+      - name: Test plugin archive on Python 3.14
+        working-directory: examples/hello
+        run: bazelisk test --jobs=4 --lockfile_mode=error --repo_env=RULES_APM_TEST_PYTHON=3.14 --test_output=all //:pack_test
       - if: matrix.os == 'ubuntu-24.04'
         run: |
           bazelisk build --jobs=4 --lockfile_mode=error //docs:api

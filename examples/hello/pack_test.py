@@ -46,8 +46,7 @@ class PackTest(unittest.TestCase):
 
                 with tarfile.open(path, "r:gz") as archive:
                     entries = archive.getnames()
-                with path.open("rb") as compressed:
-                    digest = hashlib.file_digest(compressed, "sha256").hexdigest()
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
                 print(f"{path.name} SHA-256 {digest}, entries {entries}", flush=True)
 
                 self.assertEqual(

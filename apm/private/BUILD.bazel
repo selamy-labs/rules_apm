@@ -4,7 +4,6 @@ load("@rules_python//python:py_test.bzl", "py_test")
 py_binary(
     name = "pack",
     srcs = ["pack.py"],
-    python_version = "3.12",
     visibility = ["//apm/toolchains:__pkg__"],
 )
 
@@ -14,6 +13,5 @@ py_test(
         "pack.py",
         "pack_inventory_test.py",
     ],
-    python_version = "3.12",
     visibility = ["//tests:__pkg__"],
 )
