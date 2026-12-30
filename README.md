@@ -1,134 +1,108 @@
 # rules_apm
 
-Bazel rules for packaging a locked [Microsoft APM][apm] project as an Agent
-Plugins v1 bundle. Use the archive as a package artifact or pass the directory
-to a build rule that assembles an image or install tree.
+[![CI](https://github.com/selamy-labs/rules_apm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/selamy-labs/rules_apm/actions/workflows/ci.yml)
 
-```mermaid
-flowchart LR
-    A["apm.yml + apm.lock.yaml + skills"] --> B["apm_pack"]
-    B --> C[".tar.gz archive"]
-    B --> D["Plugin directory"]
-    D --> E["Image or install tree"]
-```
+[Microsoft APM][apm] (Agent Package Manager) packages skills and tool configuration
+as an agent plugin that an AI agent can load. `rules_apm` uses Bazel and pinned
+tools to produce the same bundle bytes from the same inputs without network
+access during packing, so an image build can use the bundle as an input.
 
-**Initial version.** Use a local checkout of `rules_apm` with Bazel 9.
+## Compatibility
 
-## Quick start
+| Component | Support |
+| --- | --- |
+| Bazel | 9.0.0 or later. CI uses the version in [`.bazelversion`](.bazelversion). |
+| APM | [1.0.2][apm-release], fetched and verified by Bazel. |
+| Linux | x86-64 and Arm64 |
+| macOS | x86-64 and Arm64 |
+| Windows | x86-64 |
 
-Create a project next to your `rules_apm` checkout. Add the module in `MODULE.bazel`.
+## Install
+
+Until the Bazel Central Registry entry is published, add this to `MODULE.bazel`.
 
 ```starlark
 bazel_dep(name = "rules_apm", version = "0.1.0")
-local_path_override(module_name = "rules_apm", path = "../rules_apm")
-```
-
-Define the pack target in `BUILD.bazel`.
-
-```starlark
-load("@rules_apm//apm:defs.bzl", "apm_pack")
-
-apm_pack(
-    name = "plugin",
-    manifest = "apm.yml",
-    lockfile = "apm.lock.yaml",
-    srcs = glob(["skills/**"]),
+archive_override(
+    module_name = "rules_apm",
+    urls = ["https://github.com/selamy-labs/rules_apm/releases/download/v0.1.0/rules_apm-0.1.0.tar.gz"],
+    sha256 = "RELEASE_ARCHIVE_SHA256",
+    strip_prefix = "rules_apm-0.1.0",
 )
 ```
 
-Create `apm.yml`.
+Replace `RELEASE_ARCHIVE_SHA256` with the first field in the
+[SHA-256 checksum file][release-checksum] published by the release workflow.
 
-```yaml
-name: sample-sorting
-version: 0.1.0
-description: Sort an example collection of rock samples.
-dependencies: {}
+Once the registry entry is published, this line alone will install the module.
+
+```starlark
+bazel_dep(name = "rules_apm", version = "0.1.0")
 ```
 
-Create `apm.lock.yaml`.
+## Quick start
 
-```yaml
-lockfile_version: "1"
-apm_version: 1.0.2
-dependencies: []
+In an empty directory, download the release source archive and extract
+[the hello example](examples/hello), which CI builds and tests.
+
+```sh
+curl -fLO https://github.com/selamy-labs/rules_apm/releases/download/v0.1.0/rules_apm-0.1.0.tar.gz
+tar -xzf rules_apm-0.1.0.tar.gz --strip-components=2 rules_apm-0.1.0/examples/hello
+cd hello
 ```
 
-Create `skills/sort-samples/SKILL.md`.
+Open `MODULE.bazel` in the current directory. Replace the `rules_apm`
+`bazel_dep` and the `local_path_override` block with the `rules_apm`
+lines from [Install](#install) for your installation method. Keep the
+`rules_python` dependency for the example's tests.
 
-```markdown
----
-name: sort-samples
-description: Sort an example collection of rock samples.
----
-
-Group rock samples by color, then order each group by size.
-```
+The [build file](examples/hello/BUILD.bazel) calls `apm_pack` from
+`@rules_apm//apm:defs.bzl` with an APM manifest, a lockfile, and skill files.
+The example includes a skill from a dependency that APM has already installed.
 
 ```sh
 bazel build //:plugin --output_groups=+directory,+packed_primitives
 ```
 
-Look in `bazel-bin/` for `plugin.tar.gz`, the `plugin.plugin/` directory, and
-`plugin.primitives.json`. In Starlark, use `ApmPackInfo` to get the archive,
-directory artifact, manifest path (`plugin.json`, relative to the directory),
-and the JSON packed parts inventory. The inventory contains `schema_version`
-and a path-sorted `parts` array of `kind` and `path` entries. The archive is
-the default output. The output groups also work with `filegroup`.
+Bazel writes these files under `bazel-bin/`.
 
-See the [API reference](docs/api.md) and the [standalone example](examples/hello)
-for a fixture that includes an already deployed dependency.
+- `plugin.tar.gz` is the default output.
+- `plugin.plugin/` is the unpacked plugin with its `plugin.json` manifest.
+- `plugin.primitives.json` lists the packed parts. Each entry in the `parts`
+  array has a `kind` and a `path`, and `schema_version` identifies the format.
 
-## Supported inputs and platforms
+Use `ApmPackInfo` in Starlark to read these outputs, or use the `directory`
+and `packed_primitives` output groups with `filegroup`. See the
+[API reference](docs/api.md) for all rule attributes and provider fields.
 
-- Agent Plugins v1 bundles contain skills and MCP configuration. APM rejects
-  primitives that this format cannot carry, such as hooks and instructions.
-- Supply `apm.yml`, `apm.lock.yaml`, and the contents to package in `srcs`.
-  For a project with dependencies, run APM separately to resolve and install
-  them, then include the deployed files recorded in the lockfile. With APM
-  v1.0.2 a declared dependency missing from the lockfile is warned about and
-  omitted.
-- Toolchains pin [APM v1.0.2][apm-release] by SHA-256 for Linux and macOS
-  (x86-64 and Arm64) and Windows (x86-64). The module registers them
-  automatically. The public toolchain type is `@rules_apm//apm:toolchain_type`.
-  The public module extension entry point is
-  `use_extension("@rules_apm//:extensions.bzl", "apm")`.
-- Bazel downloads the tools during dependency setup. Packing stages only
-  declared inputs, uses an isolated APM home, runs APM in offline mode, and
-  requests a network-blocked sandbox.
+## Use your own project
 
-## Archive reproducibility
+Agent Plugins v1 can contain skills and MCP configuration. For projects with
+dependencies, resolve and install them with APM first, then include the files
+listed in the lockfile in `srcs`. Bazel can download tools during dependency
+setup. The packing action uses only the declared files and runs APM offline.
+With APM v1.0.2, a declared dependency missing from the lockfile triggers a
+warning, and the build succeeds with that dependency omitted.
 
-The plugin archive produced by `apm_pack` preserves APM's file paths, bytes,
-and tar metadata. The rule orders entries by case-sensitive POSIX path
-components, including on Windows. The five-platform CI matrix packs the
-mixed-case example twice per runner and checks one shared SHA-256 digest.
-Inputs such as file line endings or executable permissions can affect what
-APM packs and therefore the digest.
+The module registers the pinned tools automatically. The public toolchain
+type is `@rules_apm//apm:toolchain_type`, and the module extension is
+`apm` at `@rules_apm//:extensions.bzl`. The
+[toolchain design](docs/design.md#toolchain-design) explains how Bazel
+selects and runs the tools.
 
-The release source archive contains the `rules_apm` module used by Bazel and
-has its own reproducibility requirement.
+File paths, line endings, and executable permissions can affect the bundle
+bytes. See [archive reproducibility](docs/design.md#archive-reproducibility).
 
-## Toolchain design
+## Versioning
 
-Bazel 9 is the compatibility baseline so the module and its standalone example
-can share one tested bzlmod and lockfile setup. `REPO.bazel` keeps the
-standalone example out of root package discovery. CI uses the version in
-`.bazelversion`. The runner uses `rules_python` to select a pinned Python 3.12
-toolchain. The standard library handles temporary workspaces, subprocesses,
-and tar extraction across the supported platforms, including Windows.
+During `0.x`, a breaking change raises the middle number and resets the
+patch number to zero. Compatible changes raise the patch number. See the
+[changelog](CHANGELOG.md) for release notes.
 
-The rule layout follows [rules_pkg][rules-pkg], with separate public rules,
-examples, and generated API docs. The toolchain setup follows the bzlmod
-pattern in [rules_python][rules-python]. Versioned source archives and Bazel
-Central Registry entries from [rules_pkg releases][rules-pkg-releases] are the
-release model.
+## Project links
 
-## License
-
-[Apache License 2.0](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache License 2.0](LICENSE)
 
 [apm]: https://github.com/microsoft/apm
 [apm-release]: https://github.com/microsoft/apm/releases/tag/v1.0.2
-[rules-pkg]: https://github.com/bazelbuild/rules_pkg
-[rules-pkg-releases]: https://github.com/bazelbuild/rules_pkg/releases
-[rules-python]: https://github.com/bazel-contrib/rules_python/blob/main/docs/toolchains.md
+[release-checksum]: https://github.com/selamy-labs/rules_apm/releases/download/v0.1.0/rules_apm-0.1.0.tar.gz.sha256
