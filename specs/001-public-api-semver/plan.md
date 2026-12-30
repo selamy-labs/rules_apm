@@ -44,6 +44,12 @@ two independent clean checkouts and checks the archive root and module version
 before the first publication. Keep the publishing job's write access scoped to release
 assets. Registry publishing follows separately.
 
+Generate a local registry entry with the official Publish to BCR tool from
+the source, metadata, and presubmit templates under `.bcr/`. Validate the
+generated entry with the registry validator. Use `//:plugin` as the hello
+module target so registry presubmit can use the published example inputs.
+Keep the maintainer identity as placeholders during the dry run.
+
 ## Constitution check
 
 The API still takes project input from the manifest and lockfile, and pack
