@@ -1,0 +1,13 @@
+{
+  "homepage": "https://github.com/selamy-labs/rules_apm",
+  "maintainers": [
+    {
+      "name": "<OWNER-APPROVED PUBLIC DISPLAY NAME>",
+      "github": "<OWNER-APPROVED GITHUB LOGIN>",
+      "github_user_id": 0
+    }
+  ],
+  "repository": ["github:selamy-labs/rules_apm"],
+  "versions": [],
+  "yanked_versions": {}
+}

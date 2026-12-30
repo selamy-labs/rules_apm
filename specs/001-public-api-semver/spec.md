@@ -27,6 +27,8 @@ different module version blocks publication.
 - **FR-004** Use Conventional Commit pull request titles to determine bumps. A breaking-change marker (`type!:` or `type(scope)!:`) on any included title takes precedence. Compatible changes, including compatible features and fixes, raise the patch during `0.x`. Start `CHANGELOG.md` with the first release and list the supported Bazel range and default APM version in every release's notes.
 - **FR-005** Reject a release tag unless it exactly matches the module version with the required prefix. Publish a stable source archive and checksum for the first release.
 
+- **FR-006** Provide registry templates for the release archive and an external hello build. Require an approved public maintainer identity before submission. [#14](https://github.com/selamy-labs/rules_apm/issues/14)
+
 ## Success criteria
 
 - The public reference and a build from a separate example module agree on the documented interface.
