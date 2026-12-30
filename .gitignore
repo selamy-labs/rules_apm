@@ -2,3 +2,19 @@
 /examples/hello/bazel-*
 
 __pycache__/
+
+# Local Spec Kit setup and agent integrations
+/.specify/*
+!/.specify/memory/
+/.specify/memory/*
+!/.specify/memory/constitution.md
+!/.specify/templates/
+/.specify/templates/*
+!/.specify/templates/plan-template.md
+!/.specify/templates/spec-template.md
+!/.specify/templates/tasks-template.md
+/specs/**/tasks.md
+/.agents/
+/.claude/
+/.gemini/
+/.github/skills/
