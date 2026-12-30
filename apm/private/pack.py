@@ -123,9 +123,11 @@ def pack(
         write_directory(directory, inventory, unpacked)
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
     executable_path, input_manifest, archive_path, directory_path, inventory_path = map(
-        pathlib.Path, sys.argv[1:]
+        pathlib.Path, argv
     )
     pack(
         executable_path,
@@ -134,3 +136,8 @@ if __name__ == "__main__":
         directory_path,
         inventory_path,
     )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

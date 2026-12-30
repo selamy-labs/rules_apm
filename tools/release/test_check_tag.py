@@ -3,6 +3,7 @@
 import itertools
 import pathlib
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -54,5 +55,9 @@ class CheckTagTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
 
 
+def main() -> int:
+    return int(not unittest.main(exit=False).result.wasSuccessful())
+
+
 if __name__ == "__main__":
-    unittest.main()
+    sys.exit(main())

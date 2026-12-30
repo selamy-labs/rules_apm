@@ -76,7 +76,7 @@ For a dry run from a clean Linux checkout, run
 `tools/release/build-assets.sh v0.1.0 /path/to/output` to build the same
 assets locally.
 
-## Python formatting
+## Python checks
 
 Format Python files with Black 26.12.0 and sort imports in the Google style with
 Ruff 0.17.8 (`pyproject.toml`). Only modules and packages may be imported,
@@ -86,4 +86,16 @@ except from `typing`, `collections.abc`, and `typing_extensions`.
 ruff check --fix . && black .
 ```
 
-Run `python3 tools/check_imports.py` to check the modules-only import rule.
+Every Python script defines a `main()` function. End the script with
+`if __name__ == "__main__":` followed by a single call, such as
+`sys.exit(main())`. Run `python3 tools/check_imports.py` to check imports and
+entry points.
+
+Ruff limits each function to cyclomatic complexity 10, 5 arguments, 10 branches,
+6 return statements, and 50 statements. complexipy 8.0.1 limits cognitive
+complexity to 10.
+
+```sh
+git ls-files -z '*.py' | xargs -0 complexipy --max-complexity-allowed 10 --failed
+python3 -m unittest complexity_test
+```
