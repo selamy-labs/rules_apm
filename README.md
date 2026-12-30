@@ -13,4 +13,4 @@ The goal: an agent plugin (skills, hooks, rules, MCP configuration) described by
 
 ## License
 
-Not chosen yet.
+Apache 2.0. See `LICENSE`.
