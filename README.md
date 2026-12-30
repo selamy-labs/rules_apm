@@ -94,6 +94,18 @@ for a fixture that includes an already deployed dependency.
   declared inputs, uses an isolated APM home, runs APM in offline mode, and
   requests a network-blocked sandbox.
 
+## Archive reproducibility
+
+The plugin archive produced by `apm_pack` preserves APM's file paths, bytes,
+and tar metadata. The rule orders entries by case-sensitive POSIX path
+components, including on Windows. The five-platform CI matrix packs the
+mixed-case example twice per runner and checks one shared SHA-256 digest.
+Inputs such as file line endings or executable permissions can affect what
+APM packs and therefore the digest.
+
+The release source archive contains the `rules_apm` module used by Bazel and
+has its own reproducibility requirement.
+
 ## Toolchain design
 
 Bazel 9 is the compatibility baseline so the module and its standalone example

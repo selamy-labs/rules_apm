@@ -1,12 +1,15 @@
 """Exercise the released CLI through Bazel's external-module consumer path."""
 
+import hashlib
 import json
 import sys
 import tarfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from python.runfiles import runfiles
+
+FIXTURE_SHA256 = "85ca8f29168d27312d40dc4861135f8f2f1ba431ec040c3a81b109b7c6395d98"
 
 
 class PackTest(unittest.TestCase):
@@ -22,10 +25,28 @@ class PackTest(unittest.TestCase):
                 root + "apm.lock.yaml",
                 root + "mcp.json",
                 root + "plugin.json",
+                root + "skills/Zebra/SKILL.md",
                 root + "skills/rock-labels/SKILL.md",
                 root + "skills/sort-samples/SKILL.md",
             ],
         )
+
+    def test_archives_match_the_canonical_fixture(self):
+        runfiles_env = runfiles.Create()
+        for location in ARCHIVES:
+            with self.subTest(archive=location):
+                path = Path(runfiles_env.Rlocation(location))
+
+                with tarfile.open(path, "r:gz") as archive:
+                    entries = archive.getnames()
+                with path.open("rb") as compressed:
+                    digest = hashlib.file_digest(compressed, "sha256").hexdigest()
+                print(f"{path.name} SHA-256 {digest}, entries {entries}", flush=True)
+
+                self.assertEqual(
+                    (entries, digest),
+                    (sorted(entries, key=PurePosixPath), FIXTURE_SHA256),
+                )
 
     def test_plugin_identity_comes_from_apm_manifest(self):
         runfiles_env = runfiles.Create()
@@ -64,7 +85,12 @@ class PackTest(unittest.TestCase):
 
         self.assertEqual(
             paths,
-            ["mcp.json", "skills/rock-labels/SKILL.md", "skills/sort-samples/SKILL.md"],
+            [
+                "mcp.json",
+                "skills/Zebra/SKILL.md",
+                "skills/rock-labels/SKILL.md",
+                "skills/sort-samples/SKILL.md",
+            ],
         )
 
     def test_identical_inputs_pack_identical_bytes_across_actions(self):
