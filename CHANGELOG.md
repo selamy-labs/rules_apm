@@ -6,4 +6,6 @@
   output and an unpacked directory output.
 - Register checksum-pinned APM toolchains for Linux and macOS on x86-64 and Arm64,
   and Windows on x86-64.
+- Replace the prerelease toolchain label `@rules_apm//apm/toolchains:type` with
+  `@rules_apm//apm:toolchain_type` wherever you reference it in Bazel files.
 - Publish the documented Bazel rule, provider, and module extension for consumers.
