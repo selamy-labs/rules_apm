@@ -1,6 +1,7 @@
 """Lazy repositories for the upstream APM distributions."""
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+load("//apm/private:from_lock.bzl", "declare_lock")
 load("//apm/private:releases.bzl", "APM_RELEASES", "APM_VERSION")
 
 def _apm_impl(module_ctx):
@@ -23,6 +24,24 @@ filegroup(
 )
 """.format(executable = executable),
         )
+    names = {"apm_" + platform.replace("-", "_"): True for platform in APM_RELEASES}
+    for mod in module_ctx.modules:
+        for tag in mod.tags.from_lock:
+            if tag.name in names or "__git_" in tag.name:
+                fail("from_lock requires a unique hub repository name: {}".format(tag.name))
+            names[tag.name] = True
+            declare_lock(module_ctx, tag)
     return module_ctx.extension_metadata(reproducible = True)
 
-apm = module_extension(implementation = _apm_impl)
+apm = module_extension(
+    implementation = _apm_impl,
+    tag_classes = {
+        "from_lock": tag_class(
+            attrs = {
+                "name": attr.string(mandatory = True),
+                "manifest": attr.label(mandatory = True),
+                "lockfile": attr.label(mandatory = True),
+            },
+        ),
+    },
+)

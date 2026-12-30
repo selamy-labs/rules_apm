@@ -1,0 +1,4 @@
+exports_files([
+    "apm.lock.yaml",
+    "apm.yml",
+])

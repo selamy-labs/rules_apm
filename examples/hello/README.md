@@ -31,3 +31,17 @@ The archive contains the same files as `plugin.plugin/`, under a
 `sample-sorting-0.1.0/` directory. The inventory records `schema_version: 1`
 and lists each packed primitive by kind and path. The APM CLI generates `mcp.json` with an empty server map because this
 project declares no MCP servers.
+
+## Locked dependency sources
+
+The `survey` example uses `apm.from_lock` to expose one pinned GitHub skill
+and the sibling `kiln` package. APM 1.0.2 wrote the lock with `apm lock`.
+The GitHub skill is the invented Zebra fixture from an earlier commit of
+this repository. The local package's `apm_files` target declares its sources.
+
+```sh
+bazel build //:locked_dependency_files
+```
+
+`@survey_deps//:files` exposes the verified files for Bazel targets. The
+existing `:plugin` target uses the separate hello manifest and lock.
