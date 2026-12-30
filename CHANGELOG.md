@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0
+
+- Package locked APM projects as Agent Plugins v1 bundles with an archive
+  output and an unpacked directory output.
+- Register checksum-pinned APM toolchains for Linux and macOS on x86-64 and Arm64,
+  and Windows on x86-64.
+- Publish the documented Bazel rule, provider, and module extension for consumers.

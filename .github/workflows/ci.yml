@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -29,6 +30,15 @@ jobs:
       - name: Check YAML formatting
         if: matrix.os == 'ubuntu-24.04'
         run: npx --yes prettier@3.8.1 --check ".github/workflows/*.yml" "{examples,tests}/**/*.{yml,yaml}"
+      - name: Test and validate release tags
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          tools/release/install-buildozer.sh "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP:$PATH"
+          python3 tools/release/test_check_tag.py
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tools/release/check-tag.sh "$GITHUB_REF_NAME"
+          fi
       - name: Check Starlark formatting
         if: matrix.os == 'ubuntu-24.04'
         run: |
@@ -45,3 +55,10 @@ jobs:
         run: |
           bazelisk build --jobs=4 --lockfile_mode=error //docs:api
           sed -z 's/\n\+$/\n/' bazel-bin/docs/api.generated.md | diff -u docs/api.md -
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.deleted == false
+    needs: test
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml

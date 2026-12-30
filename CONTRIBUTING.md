@@ -43,3 +43,30 @@ and other generated setup files local. Stage only project records under
 
 If your integration uses a different output path, add the path to your local
 Git exclude file (`git rev-parse --git-path info/exclude`).
+
+## Versioning and releases
+
+The public API covers the documented rules and load paths, rule attributes
+(including types, defaults and requiredness), outputs and output groups,
+providers and their fields, toolchain types, and the module extension and
+its documented interface. Everything under `private/` is internal.
+
+Release tags use `v<version>` and must match `MODULE.bazel`. The first
+release is `v0.1.0`. During `0.x`, use the Conventional Commit titles of the
+included pull requests to select the bump. A breaking-change title
+(`type!:` or `type(scope)!:`) takes precedence and raises the minor version
+with the patch reset to zero. Compatible changes, including compatible
+features and fixes, raise the patch. Publish `1.0.0` once APM version
+selection (#5), the lockfile extension (#6), and the public API (#9) have
+settled.
+
+Update `MODULE.bazel` and add a matching `## <version>` entry to
+`CHANGELOG.md` before tagging. With Buildozer 8.2.1 on PATH, use
+`tools/release/check-tag.sh v0.1.0` from the repository root to verify the
+first tag. After the tag check and all five CI machines pass, the release
+workflow publishes the source archive, its SHA-256 checksum, and the
+changelog notes with the supported Bazel range and default APM version.
+
+For a dry run from a clean Linux checkout, run
+`tools/release/build-assets.sh v0.1.0 /path/to/output` to build the same
+assets locally.
