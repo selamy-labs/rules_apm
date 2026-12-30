@@ -1,0 +1,17 @@
+[tool.black]
+target-version = ["py312"]
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["I"]
+
+[tool.ruff.lint.isort]
+force-single-line = true
+force-sort-within-sections = true
+order-by-type = false
+known-first-party = ["apm", "tests", "tools"]
+
+[tool.import-check]
+external-modules = ["python.runfiles.runfiles"]

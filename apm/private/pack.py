@@ -3,33 +3,39 @@
 import gzip
 import json
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
-from pathlib import Path, PurePosixPath
 
 
-def write_archive(source: Path, archive: Path, unpacked: Path) -> None:
+def write_archive(
+    source: pathlib.Path, archive: pathlib.Path, unpacked: pathlib.Path
+) -> None:
     with tarfile.open(source, "r:gz") as packed:
         packed.extractall(unpacked, filter="data")
         # APM v1.0.2 emits only regular files in native path order.
         members = sorted(
-            packed.getmembers(), key=lambda member: PurePosixPath(member.name)
+            packed.getmembers(), key=lambda member: pathlib.PurePosixPath(member.name)
         )
 
     with (
         archive.open("wb") as raw,
         gzip.GzipFile(fileobj=raw, mode="wb", filename="", mtime=0) as compressed,
-        tarfile.open(fileobj=compressed, mode="w", format=tarfile.GNU_FORMAT) as ordered,
+        tarfile.open(
+            fileobj=compressed, mode="w", format=tarfile.GNU_FORMAT
+        ) as ordered,
     ):
         for member in members:
             with (unpacked / member.name).open("rb") as content:
                 ordered.addfile(member, content)
 
 
-def write_directory(directory: Path, inventory: Path, unpacked: Path) -> None:
+def write_directory(
+    directory: pathlib.Path, inventory: pathlib.Path, unpacked: pathlib.Path
+) -> None:
     (bundle,) = unpacked.iterdir()
 
     shutil.copytree(bundle, directory, dirs_exist_ok=True)
@@ -49,15 +55,15 @@ def write_directory(directory: Path, inventory: Path, unpacked: Path) -> None:
 
 
 def pack(
-    executable: Path,
+    executable: pathlib.Path,
     inputs: dict[str, str],
-    archive: Path,
-    directory: Path,
-    inventory: Path,
+    archive: pathlib.Path,
+    directory: pathlib.Path,
+    inventory: pathlib.Path,
 ) -> None:
     executable = executable.absolute()
     with tempfile.TemporaryDirectory(prefix="rules-apm-") as temp_dir:
-        root = Path(temp_dir)
+        root = pathlib.Path(temp_dir)
         project = root / "project"
         dist = root / "dist"
         for relative, source in inputs.items():
@@ -119,7 +125,7 @@ def pack(
 
 if __name__ == "__main__":
     executable_path, input_manifest, archive_path, directory_path, inventory_path = map(
-        Path, sys.argv[1:]
+        pathlib.Path, sys.argv[1:]
     )
     pack(
         executable_path,

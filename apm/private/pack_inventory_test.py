@@ -1,12 +1,12 @@
 """Verify the packed parts inventory across bundle member orders."""
 
+import itertools
 import json
+import pathlib
 import tempfile
 import unittest
-from itertools import permutations
-from pathlib import Path
 
-from apm.private.pack import write_directory
+from apm.private import pack
 
 
 class PackInventoryTest(unittest.TestCase):
@@ -25,9 +25,9 @@ class PackInventoryTest(unittest.TestCase):
             ],
         }
 
-        for paths in permutations(files):
+        for paths in itertools.permutations(files):
             with self.subTest(paths=paths), tempfile.TemporaryDirectory() as temp_dir:
-                root = Path(temp_dir)
+                root = pathlib.Path(temp_dir)
                 unpacked = root / "unpacked"
                 inventory = root / "plugin.primitives.json"
                 for path in paths:
@@ -35,7 +35,7 @@ class PackInventoryTest(unittest.TestCase):
                     member.parent.mkdir(parents=True, exist_ok=True)
                     member.write_bytes(files[path])
 
-                write_directory(root / "plugin", inventory, unpacked)
+                pack.write_directory(root / "plugin", inventory, unpacked)
 
                 self.assertEqual(
                     json.loads(inventory.read_text(encoding="utf-8")), expected
