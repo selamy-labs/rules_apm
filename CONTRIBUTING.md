@@ -74,7 +74,10 @@ changelog notes with the supported Bazel range and default APM version.
 
 For a dry run from a clean Linux checkout, run
 `tools/release/build-assets.sh v0.1.0 /path/to/output` to build the same
-assets locally.
+assets locally. Release archives retain the hello example inputs and omit
+repository test sources and fixtures. In shared BUILD files, put the
+repository-only declarations below `# Repository tests` so the release script
+can omit them from the archived copy.
 
 ## Registry dry run
 
