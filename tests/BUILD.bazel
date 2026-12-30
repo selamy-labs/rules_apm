@@ -1,6 +1,6 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//apm:defs.bzl", "apm_pack")
-load(":analysis_test.bzl", "directory_test", "lock_input_test", "output_test", "outside_project_test")
+load(":analysis_test.bzl", "lock_input_test", "output_tests", "outside_project_test")
 
 apm_pack(
     name = "plugin",
@@ -17,15 +17,7 @@ apm_pack(
     tags = ["manual"],
 )
 
-output_test(
-    name = "output_test",
-    target_under_test = ":plugin",
-)
-
-directory_test(
-    name = "directory_test",
-    target_under_test = ":plugin",
-)
+output_tests(target_under_test = ":plugin")
 
 lock_input_test(
     name = "lock_input_test",

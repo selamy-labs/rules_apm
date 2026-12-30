@@ -1,0 +1,7 @@
+lockfile_version: "1"
+apm_version: 1.0.2
+dependencies:
+  - repo_url: example.invalid/field-kit/rock-labels
+    resolved_commit: "0123456789abcdef0123456789abcdef01234567"
+    deployed_files:
+      - .agents/skills/rock-labels/SKILL.md
