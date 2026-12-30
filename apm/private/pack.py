@@ -1,5 +1,6 @@
-"""Stage declared inputs and run the pinned APM CLI in an isolated project."""
+"""Stage declared inputs and package the pinned APM CLI's output."""
 
+import gzip
 import json
 import os
 import shutil
@@ -7,14 +8,28 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
-def write_directory(
-    archive: Path, directory: Path, inventory: Path, unpacked: Path
-) -> None:
-    with tarfile.open(archive, "r:gz") as bundle_archive:
-        bundle_archive.extractall(unpacked, filter="data")
+def write_archive(source: Path, archive: Path, unpacked: Path) -> None:
+    with tarfile.open(source, "r:gz") as packed:
+        packed.extractall(unpacked, filter="data")
+        # APM v1.0.2 emits only regular files in native path order.
+        members = sorted(
+            packed.getmembers(), key=lambda member: PurePosixPath(member.name)
+        )
+
+    with (
+        archive.open("wb") as raw,
+        gzip.GzipFile(fileobj=raw, mode="wb", filename="", mtime=0) as compressed,
+        tarfile.open(fileobj=compressed, mode="w", format=tarfile.GNU_FORMAT) as ordered,
+    ):
+        for member in members:
+            with (unpacked / member.name).open("rb") as content:
+                ordered.addfile(member, content)
+
+
+def write_directory(directory: Path, inventory: Path, unpacked: Path) -> None:
     (bundle,) = unpacked.iterdir()
 
     shutil.copytree(bundle, directory, dirs_exist_ok=True)
@@ -94,8 +109,9 @@ def pack(
             raise ValueError(
                 f"APM should produce one bundle archive, found {len(archives)}"
             )
-        shutil.copyfile(archives[0], archive)
-        write_directory(archives[0], directory, inventory, root / "unpacked")
+        unpacked = root / "unpacked"
+        write_archive(archives[0], archive, unpacked)
+        write_directory(directory, inventory, unpacked)
 
 
 if __name__ == "__main__":
