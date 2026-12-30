@@ -1,6 +1,7 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":defs.bzl", "apm_pack")
+load(":defs_test.bzl", "lock_input_test", "output_tests", "outside_project_test")
 
 exports_files(["defs.bzl"])
 
@@ -13,6 +14,35 @@ bzl_library(
     name = "defs",
     srcs = ["defs.bzl"],
     visibility = ["//docs:__pkg__"],
+)
+
+apm_pack(
+    name = "plugin",
+    testonly = True,
+    lockfile = "testdata/analysis/apm.lock.yaml",
+    manifest = "testdata/analysis/apm.yml",
+    tags = ["manual"],
+)
+
+apm_pack(
+    name = "invalid",
+    testonly = True,
+    srcs = ["defs_test.bzl"],
+    lockfile = "testdata/analysis/apm.lock.yaml",
+    manifest = "testdata/analysis/apm.yml",
+    tags = ["manual"],
+)
+
+output_tests(target_under_test = ":plugin")
+
+lock_input_test(
+    name = "lock_input_test",
+    target_under_test = ":plugin",
+)
+
+outside_project_test(
+    name = "outside_project_test",
+    target_under_test = ":invalid",
 )
 
 _PACK_SRCS = glob([

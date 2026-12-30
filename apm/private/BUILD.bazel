@@ -9,11 +9,15 @@ py_binary(
 )
 
 py_test(
-    name = "pack_inventory_test",
+    name = "pack_test",
     srcs = [
         "pack.py",
-        "pack_inventory_test.py",
+        "pack_test.py",
     ],
     python_version = "3.12",
-    visibility = ["//tests:__pkg__"],
+)
+
+test_suite(
+    name = "pack_inventory_tests",
+    tests = [":pack_test"],
 )
