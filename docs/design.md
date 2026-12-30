@@ -20,8 +20,10 @@ extension is `use_extension("@rules_apm//:extensions.bzl", "apm")`. See the
 [API reference](api.md) for the repositories the extension creates.
 
 Bazel fetches the pinned APM CLI and selects a pinned Python 3.12 toolchain
-through `rules_python`. The Python standard library handles temporary
-workspaces, subprocesses, and tar extraction across the supported platforms.
+through `rules_python`. The packing program uses its own Python 3.12 so it
+produces the same archive bytes from the same inputs on every supported machine.
+The Python standard library handles temporary workspaces, subprocesses, and
+tar extraction across the supported platforms.
 The packing action stages only declared files, uses an isolated APM home,
 runs APM offline, and requests a network-blocked sandbox.
 
