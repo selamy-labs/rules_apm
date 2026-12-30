@@ -38,7 +38,7 @@ apm = module_extension(
     tag_classes = {
         "from_lock": tag_class(
             attrs = {
-                "name": attr.string(default = "apm_deps"),
+                "name": attr.string(mandatory = True),
                 "manifest": attr.label(mandatory = True),
                 "lockfile": attr.label(mandatory = True),
             },

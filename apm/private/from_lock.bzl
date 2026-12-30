@@ -9,6 +9,8 @@ _RULES = Label("//apm/private:from_lock.bzl")
 
 def _execute(ctx, script, args):
     python = "python.exe" if ctx.os.name.startswith("windows") else "python"
+    script_path = ctx.path(script)
+    ctx.watch(script_path)
     result = ctx.execute(
         [
             ctx.path(_PYTHON_BUILD).dirname.get_child(python),
@@ -17,7 +19,7 @@ def _execute(ctx, script, args):
             "import runpy, sys; sys.path[:0] = sys.argv[1:3]; sys.argv = sys.argv[3:]; runpy.run_path(sys.argv[0], run_name='__main__')",
             ctx.path(_APM_BUILD).dirname.get_child("src"),
             ctx.path(_YAML_BUILD).dirname,
-            ctx.path(script),
+            script_path,
         ] + args,
         quiet = True,
     )

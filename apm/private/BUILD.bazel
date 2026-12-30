@@ -8,21 +8,6 @@ py_binary(
     visibility = ["//apm/toolchains:__pkg__"],
 )
 
-# Repository tests
-py_test(
-    name = "pack_test",
-    srcs = [
-        "pack.py",
-        "pack_test.py",
-    ],
-    python_version = "3.12",
-)
-
-test_suite(
-    name = "pack_inventory_tests",
-    tests = [":pack_test"],
-)
-
 exports_files([
     "lock.py",
     "verify_inputs.py",
@@ -37,6 +22,21 @@ py_binary(
         "@apm_lock_source//:apm_cli",
         "@apm_lock_yaml//:yaml",
     ],
+)
+
+# Repository tests
+py_test(
+    name = "pack_test",
+    srcs = [
+        "pack.py",
+        "pack_test.py",
+    ],
+    python_version = "3.12",
+)
+
+test_suite(
+    name = "pack_inventory_tests",
+    tests = [":pack_test"],
 )
 
 py_test(

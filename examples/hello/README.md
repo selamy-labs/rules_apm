@@ -40,7 +40,7 @@ The GitHub skill is the invented Zebra fixture from an earlier commit of
 this repository. The local package's `apm_files` target declares its sources.
 
 ```sh
-bazel test //:lock_test
+bazel build //:locked_dependency_files
 ```
 
 `@survey_deps//:files` exposes the verified files for Bazel targets. The

@@ -11,6 +11,11 @@ apm_pack(
     manifest = "apm.yml",
 )
 
+filegroup(
+    name = "locked_dependency_files",
+    srcs = ["@survey_deps//:files"],
+)
+
 # Repository tests
 py_test(
     name = "pack_test",
@@ -19,11 +24,6 @@ py_test(
     args = ["$(rlocationpath :plugin)"],
     data = [":plugin"],
     deps = ["@rules_python//python/runfiles"],
-)
-
-filegroup(
-    name = "locked_dependency_files",
-    srcs = ["@survey_deps//:files"],
 )
 
 py_test(

@@ -11,7 +11,17 @@ from apm_cli.utils import content_hash
 import ruamel.yaml
 
 
+def empty_dependency_section(section: object) -> bool:
+    return section is None or (
+        isinstance(section, dict) and all(entries == [] for entries in section.values())
+    )
+
+
 def verify(root: pathlib.Path, digest: str) -> None:
+    # APM treats a package-root .apm-pin as its own bookkeeping, outside the hash.
+    pin = root / ".apm-pin"
+    if pin.exists() or pin.is_symlink():
+        raise ValueError("APM package contains an unhashed .apm-pin entry")
     if not content_hash.verify_package_hash(root, digest, framed=True, whole_tree=True):
         raise ValueError("APM package content hash mismatch or unsupported file tree")
     manifest = root / "apm.yml"
@@ -19,8 +29,8 @@ def verify(root: pathlib.Path, digest: str) -> None:
         package = ruamel.yaml.YAML(typ="safe", pure=True).load(manifest)
         if (
             not isinstance(package, dict)
-            or package.get("dependencies")
-            or package.get("devDependencies")
+            or not empty_dependency_section(package.get("dependencies"))
+            or not empty_dependency_section(package.get("devDependencies"))
         ):
             raise ValueError(
                 "from_lock currently supports dependency packages with no dependencies"
