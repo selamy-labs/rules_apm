@@ -3,47 +3,49 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//apm:defs.bzl", "ApmPackInfo")
 
-def _output_test_impl(ctx):
+_OUTPUT_CASES = {
+    "default_output_is_archive": lambda target: (
+        [target[ApmPackInfo].archive],
+        target[DefaultInfo].files.to_list(),
+    ),
+    "archive_basename": lambda target: ("plugin.tar.gz", target[ApmPackInfo].archive.basename),
+    "archive_is_file": lambda target: (False, target[ApmPackInfo].archive.is_directory),
+    "directory_output_group": lambda target: (
+        [target[ApmPackInfo].directory],
+        target[OutputGroupInfo].directory.to_list(),
+    ),
+    "packed_primitives_output_group": lambda target: (
+        [target[ApmPackInfo].packed_primitives],
+        target[OutputGroupInfo].packed_primitives.to_list(),
+    ),
+    "directory_basename": lambda target: ("plugin.plugin", target[ApmPackInfo].directory.basename),
+    "directory_is_tree": lambda target: (True, target[ApmPackInfo].directory.is_directory),
+    "manifest_path_is_relative_to_directory": lambda target: ("plugin.json", target[ApmPackInfo].manifest_path),
+    "packed_primitives_basename": lambda target: ("plugin.primitives.json", target[ApmPackInfo].packed_primitives.basename),
+}
+
+def _output_case_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
+    compare = _OUTPUT_CASES[ctx.attr.case]
 
-    archive = target[ApmPackInfo].archive
-    default_outputs = target[DefaultInfo].files.to_list()
+    expected, actual = compare(target)
 
-    asserts.equals(env, ([archive], "plugin.tar.gz", False), (default_outputs, archive.basename, archive.is_directory))
+    asserts.equals(env, expected, actual)
     return analysistest.end(env)
 
-output_test = analysistest.make(_output_test_impl)
+_output_case_test = analysistest.make(
+    _output_case_test_impl,
+    attrs = {"case": attr.string(mandatory = True)},
+)
 
-def _directory_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
-    bundle = target[ApmPackInfo]
-
-    outputs = target[OutputGroupInfo]
-
-    asserts.equals(
-        env,
-        (
-            [bundle.directory],
-            [bundle.packed_primitives],
-            "plugin.plugin",
-            True,
-            "plugin.json",
-            "plugin.primitives.json",
-        ),
-        (
-            outputs.directory.to_list(),
-            outputs.packed_primitives.to_list(),
-            bundle.directory.basename,
-            bundle.directory.is_directory,
-            bundle.manifest_path,
-            bundle.packed_primitives.basename,
-        ),
-    )
-    return analysistest.end(env)
-
-directory_test = analysistest.make(_directory_test_impl)
+def output_tests(target_under_test):
+    for case in _OUTPUT_CASES:
+        _output_case_test(
+            name = case + "_test",
+            case = case,
+            target_under_test = target_under_test,
+        )
 
 def _lock_input_test_impl(ctx):
     env = analysistest.begin(ctx)
