@@ -109,6 +109,9 @@ pattern in [rules_python][rules-python]. Versioned source archives and Bazel
 Central Registry entries from [rules_pkg releases][rules-pkg-releases] are the
 release model.
 
+The [lockfile extension specification](specs/006-apm-from-lock/spec.md)
+records the proposed 0.2.0 design.
+
 ## License
 
 [Apache License 2.0](LICENSE)
