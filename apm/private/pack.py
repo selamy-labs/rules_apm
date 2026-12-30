@@ -62,7 +62,13 @@ def pack(
             "PROXY_REGISTRY_ONLY": "1",
         }
         if os.name == "nt" and "SystemRoot" in os.environ:
-            env["SystemRoot"] = os.environ["SystemRoot"]
+            # APM resolves the ProgramData folder on startup. Bazel actions
+            # inherit only SystemRoot, so derive the rest from its drive.
+            system_root = os.environ["SystemRoot"]
+            drive = os.path.splitdrive(system_root)[0]
+            env["SystemRoot"] = system_root
+            env["SystemDrive"] = drive
+            env["ALLUSERSPROFILE"] = env["ProgramData"] = drive + "\\ProgramData"
 
         subprocess.run(
             [
