@@ -40,3 +40,6 @@ linked GitHub issues, implement, and converge. Feature records live in
 `specs/`. Keep any working `tasks.md`, generated agent commands and skills,
 and other generated setup files local. Stage only project records under
 `.specify/memory/`, `.specify/templates/`, and `specs/`.
+
+If your integration uses a different output path, add the path to your local
+Git exclude file (`git rev-parse --git-path info/exclude`).
