@@ -15,7 +15,6 @@ py_binary(
         "pack.py",
         "stage_lock.py",
     ],
-    python_version = "3.12",
     visibility = ["//apm/toolchains:__pkg__"],
     deps = ["@apm_lock_yaml//:yaml"],
 )
@@ -44,6 +43,12 @@ py_library(
     deps = ["@apm_lock_yaml//:yaml"],
 )
 
+py_library(
+    name = "pack_lib",
+    srcs = ["pack.py"],
+    visibility = ["//tests:__subpackages__"],
+)
+
 py_test(
     name = "pack_test",
     srcs = [
@@ -51,7 +56,6 @@ py_test(
         "pack_test.py",
         "stage_lock.py",
     ],
-    python_version = "3.12",
     deps = ["@apm_lock_yaml//:yaml"],
 )
 

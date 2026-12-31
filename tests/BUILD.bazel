@@ -84,3 +84,9 @@ mismatched_hub_test(
     name = "mismatched_hub_test",
     target_under_test = ":packed_with_mismatched_hub",
 )
+
+py_test(
+    name = "archive_digest_test",
+    srcs = ["archive_digest_test.py"],
+    deps = ["//apm/private:pack_lib"],
+)
