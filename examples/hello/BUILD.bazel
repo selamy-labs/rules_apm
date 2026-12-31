@@ -16,7 +16,28 @@ filegroup(
     srcs = ["@survey_deps//:files"],
 )
 
+apm_pack(
+    name = "survey_plugin",
+    lockfile = "//survey:apm.lock.yaml",
+    manifest = "//survey:apm.yml",
+    deps = ["@survey_deps//:files"],
+)
+
 # Repository tests
+filegroup(
+    name = "survey_plugin_directory",
+    testonly = True,
+    srcs = [":survey_plugin"],
+    output_group = "directory",
+)
+
+filegroup(
+    name = "survey_plugin_inventory",
+    testonly = True,
+    srcs = [":survey_plugin"],
+    output_group = "packed_primitives",
+)
+
 py_test(
     name = "pack_test",
     testonly = True,
@@ -31,4 +52,21 @@ py_test(
     srcs = ["lock_test.py"],
     args = ["$(rlocationpaths :locked_dependency_files)"],
     data = [":locked_dependency_files"],
+)
+
+py_test(
+    name = "survey_pack_test",
+    testonly = True,
+    srcs = ["tests/survey_pack_test.py"],
+    args = [
+        "$(rlocationpath :survey_plugin)",
+        "$(rlocationpath :survey_plugin_directory)",
+        "$(rlocationpath :survey_plugin_inventory)",
+    ],
+    data = [
+        ":survey_plugin",
+        ":survey_plugin_directory",
+        ":survey_plugin_inventory",
+    ],
+    deps = ["@rules_python//python/runfiles"],
 )

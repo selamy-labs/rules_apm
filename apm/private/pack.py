@@ -10,6 +10,8 @@ import sys
 import tarfile
 import tempfile
 
+from apm.private import stage_lock
+
 
 def write_archive(
     source: pathlib.Path, archive: pathlib.Path, unpacked: pathlib.Path
@@ -54,9 +56,24 @@ def write_directory(
     )
 
 
+def _stage_inputs(project: pathlib.Path, spec: dict) -> None:
+    if "files" in spec and "dependencies" in spec:
+        files = spec["files"]
+        dependencies = spec["dependencies"]
+    else:
+        files = spec
+        dependencies = []
+    for relative, source in files.items():
+        destination = project / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, destination)
+    if dependencies:
+        stage_lock.stage_dependencies(project, dependencies)
+
+
 def pack(
     executable: pathlib.Path,
-    inputs: dict[str, str],
+    inputs: dict,
     archive: pathlib.Path,
     directory: pathlib.Path,
     inventory: pathlib.Path,
@@ -66,10 +83,7 @@ def pack(
         root = pathlib.Path(temp_dir)
         project = root / "project"
         dist = root / "dist"
-        for relative, source in inputs.items():
-            destination = project / relative
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(source, destination)
+        _stage_inputs(project, inputs)
 
         home = root / "home"
         home.mkdir()

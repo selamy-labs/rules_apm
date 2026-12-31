@@ -35,6 +35,8 @@ APM excludes them from its hash. Empty `apm`, `mcp`, and `lsp` lists are
 allowed in a dependency package. Build actions use declared files offline.
 """
 
+load("//apm/private:from_lock.bzl", "ApmLockHubInfo")
+
 ApmPackInfo = provider(
     doc = "The Agent Plugin bundle produced by `apm_pack`.",
     fields = {
@@ -59,13 +61,38 @@ def _project_inputs(manifest, lockfile, sources):
         files[relative] = source.path
     return files
 
+def _lock_dependencies(ctx):
+    if not ctx.attr.deps:
+        return [], []
+    if len(ctx.attr.deps) != 1:
+        fail("deps accepts at most one lockfile dependency hub target")
+    target = ctx.attr.deps[0]
+    if ApmLockHubInfo not in target:
+        fail("deps must reference a verified lockfile hub from apm.from_lock: {}".format(target.label))
+    hub = target[ApmLockHubInfo]
+    if Label(hub.manifest) != ctx.attr.manifest.label or Label(hub.lockfile) != ctx.attr.lockfile.label:
+        fail("deps lockfile hub does not match manifest and lockfile")
+    serialized = []
+    transitive_files = []
+    for dep in hub.dependencies:
+        transitive_files.append(dep.files)
+        serialized.append({
+            "kind": dep.kind,
+            "key": dep.key,
+            "files": {entry.relative: entry.file.path for entry in dep.mappings},
+        })
+    return serialized, transitive_files
+
 def _apm_pack_impl(ctx):
     tool = ctx.toolchains[_TOOLCHAIN]
     archive = ctx.actions.declare_file(ctx.label.name + ".tar.gz")
     directory = ctx.actions.declare_directory(ctx.label.name + ".plugin")
     packed_primitives = ctx.actions.declare_file(ctx.label.name + ".primitives.json")
     project = ctx.actions.declare_file(ctx.label.name + ".apm-inputs.json")
-    ctx.actions.write(project, json.encode(_project_inputs(ctx.file.manifest, ctx.file.lockfile, ctx.files.srcs)))
+    files = _project_inputs(ctx.file.manifest, ctx.file.lockfile, ctx.files.srcs)
+    dependencies, dep_files = _lock_dependencies(ctx)
+    payload = {"files": files, "dependencies": dependencies} if dependencies else files
+    ctx.actions.write(project, json.encode(payload))
 
     ctx.actions.run(
         executable = tool.runner,
@@ -78,7 +105,7 @@ def _apm_pack_impl(ctx):
         ],
         inputs = depset(
             [ctx.file.manifest, ctx.file.lockfile, project, tool.executable] + ctx.files.srcs,
-            transitive = [tool.runtime],
+            transitive = [tool.runtime] + dep_files,
         ),
         outputs = [archive, directory, packed_primitives],
         mnemonic = "ApmPack",
@@ -116,9 +143,14 @@ Version 1 readers ignore unknown fields and part kinds.
 
 The manifest must declare a `dependencies` mapping, which may be empty. Declare
 all local plugin files and any deployed files referenced by the lockfile in
-`srcs`. APM pack uses those files directly with marketplace output disabled.
+`srcs`, or pass the verified hub target from `apm.from_lock` in `deps` to stage
+an offline deployment view from a resolution-only lock. APM pack uses those
+files directly with marketplace output disabled.
 """,
     attrs = {
+        "deps": attr.label_list(
+            doc = "Optional verified lockfile dependency hub target (such as `@my_deps//:files`) from `apm.from_lock`.",
+        ),
         "manifest": attr.label(
             doc = "Single YAML file for the APM project manifest, staged as `apm.yml`. Its directory defines the project root.",
             allow_single_file = [".yaml", ".yml"],

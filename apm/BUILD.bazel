@@ -14,9 +14,18 @@ bzl_library(
     name = "defs",
     srcs = ["defs.bzl"],
     visibility = ["//docs:__pkg__"],
+    deps = ["//apm/private:from_lock"],
 )
 
 # Repository tests
+exports_files([
+    "testdata/analysis/apm.lock.yaml",
+    "testdata/analysis/apm.yml",
+    "testdata/apm.lock.yaml",
+    "testdata/apm.yml",
+    "testdata/skills/Zebra/SKILL.md",
+])
+
 apm_pack(
     name = "plugin",
     testonly = True,
