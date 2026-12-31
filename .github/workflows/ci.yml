@@ -59,6 +59,17 @@ jobs:
           git ls-files -z '*.py' | xargs -0 "$RUNNER_TEMP/python-format/bin/complexipy" --max-complexity-allowed 10 --failed
           git ls-files -z '*.py' | xargs -0 python3 tools/check_imports.py
           "$RUNNER_TEMP/python-format/bin/python" -m unittest complexity_test
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: matrix.os == 'ubuntu-24.04'
+        with:
+          node-version: "24"
+      - name: Test Release Please configuration
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/release-please" --ignore-scripts --no-audit --no-fund release-please@17.13.1
+          export NODE_PATH="$RUNNER_TEMP/release-please/node_modules"
+          export PATH="$RUNNER_TEMP:$PATH"
+          node --test tools/release/release_please_test.cjs
       - run: bazelisk test --jobs=4 --lockfile_mode=error //...
       - run: bazelisk test --jobs=4 --lockfile_mode=error --test_output=all //...
         working-directory: examples/hello
@@ -68,8 +79,10 @@ jobs:
           sed -z 's/\n\+$/\n/' bazel-bin/docs/api.generated.md | diff -u docs/api.md -
 
   release:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.deleted == false
+    if: github.event_name == 'push' && github.event.deleted == false
     needs: test
     permissions:
       contents: write
+      pull-requests: write
+      issues: write
     uses: ./.github/workflows/release.yml

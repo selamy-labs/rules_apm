@@ -56,21 +56,21 @@ The public API covers the documented rules and load paths, rule attributes
 providers and their fields, toolchain types, and the module extension and
 its documented interface. Everything under `private/` is internal.
 
-Release tags use `v<version>` and must match `MODULE.bazel`. The first
-release is `v0.1.0`. During `0.x`, use the Conventional Commit titles of the
-included pull requests to select the bump. A breaking-change title
-(`type!:` or `type(scope)!:`) takes precedence and raises the minor version
-with the patch reset to zero. Compatible changes, including compatible
-features and fixes, raise the patch. Publish `1.0.0` once APM version
-selection (#5), the lockfile extension (#6), and the public API (#9) have
-settled.
+Use a [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/)
+title and keep it as the squash commit title. During `0.x`, a breaking
+change (`type!:` or `type(scope)!:`) raises the minor version and resets
+the patch. Compatible release changes raise the patch. Release Please
+includes features, fixes, performance changes, reverts, and documentation
+in the release. Chores, CI changes, and tests by themselves can wait for
+the next release. Publish `1.0.0` once APM version selection (#5), the
+lockfile extension (#6), and the public API (#9) have settled.
 
-Update `MODULE.bazel` and add a matching `## <version>` entry to
-`CHANGELOG.md` before tagging. With Buildozer 8.2.1 on PATH, use
-`tools/release/check-tag.sh v0.1.0` from the repository root to verify the
-first tag. After the tag check and all five CI machines pass, the release
-workflow publishes the source archive, its SHA-256 checksum, and the
-changelog notes with the supported Bazel range and default APM version.
+Release Please maintains one release pull request with the version and
+changelog updates. Use **Approve workflows to run** on that pull request
+when GitHub requests it. Merge only after the title check and all five
+machines are green. CI tests the resulting commit again and publishes the
+release, tag, and checksum together. See [Releasing](docs/releasing.md)
+for the repository settings, rehearsal, and failure recovery.
 
 For a dry run from a clean Linux checkout, run
 `tools/release/build-assets.sh v0.1.0 /path/to/output` to build the same

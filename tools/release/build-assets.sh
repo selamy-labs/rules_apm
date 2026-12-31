@@ -10,8 +10,15 @@ write_notes() {
     return 1
   fi
 
-  awk -v heading="## $version" '
-    $0 == heading { entry = 1; next }
+  awk -v version="$version" '
+    $0 == "## " version { entry = 1; next }
+    /^###? \[[0-9]+\.[0-9]+\.[0-9]+\]\(https?:\/\/[^)]+\) \([0-9-]+\)$/ {
+      heading = $0
+      sub(/^#+ \[/, "", heading)
+      sub(/\].*$/, "", heading)
+      entry = (heading == version)
+      next
+    }
     /^## / { entry = 0 }
     entry
   ' CHANGELOG.md > "$notes"
@@ -29,7 +36,7 @@ write_archive() (
   trap 'rm -rf -- "$stage"' EXIT
 
   git -c tar.umask=0022 archive --format=tar --prefix="$stem/" HEAD -- . \
-    ':(exclude,glob)**/*_test.py' ':(exclude,glob)**/*_test.bzl' \
+    ':(exclude,glob)**/*_test.py' ':(exclude,glob)**/*_test.bzl' ':(exclude,glob)**/*_test.cjs' \
     ':(exclude)apm/testdata' ':(exclude)tools/BUILD.bazel' |
     tar --extract --file=- --same-permissions --directory="$stage"
   timestamp=$(git show -s --format=%ct HEAD)

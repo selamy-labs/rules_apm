@@ -41,6 +41,7 @@ class BuildAssetsTest(unittest.TestCase):
             for member in members
             if member.match("*_test.py")
             or member.match("*_test.bzl")
+            or member.match("*_test.cjs")
             or member.is_relative_to(f"{self.stem}/apm/testdata")
         ]
 
