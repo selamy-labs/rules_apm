@@ -43,13 +43,19 @@ allowed in a dependency package. Build actions use declared files offline.
 <pre>
 load("@rules_apm//apm:defs.bzl", "apm_pack")
 
-apm_pack(<a href="#apm_pack-name">name</a>, <a href="#apm_pack-deps">deps</a>, <a href="#apm_pack-srcs">srcs</a>, <a href="#apm_pack-lockfile">lockfile</a>, <a href="#apm_pack-manifest">manifest</a>)
+apm_pack(<a href="#apm_pack-name">name</a>, <a href="#apm_pack-deps">deps</a>, <a href="#apm_pack-srcs">srcs</a>, <a href="#apm_pack-archive_format">archive_format</a>, <a href="#apm_pack-lockfile">lockfile</a>, <a href="#apm_pack-manifest">manifest</a>)
 </pre>
 
 Packs a locked APM project in Agent Plugins v1 format.
 
-The default output is `<name>.tar.gz`. The `directory` and `packed_primitives`
-output groups expose `<name>.plugin/` and `<name>.primitives.json`.
+The default output is `<name>.tar.gz`, or `<name>.zip` when
+`archive_format = "zip"`. Both archive formats contain the same paths, file
+contents, and executable bits. The `directory` and `packed_primitives` output
+groups expose `<name>.plugin/` and `<name>.primitives.json`. The `directory`
+output does not keep file modes because Bazel marks every file in a directory
+output executable; use the archive output (`.tar.gz` or `.zip`) when file modes
+matter, while `packed_primitives` stays a path-and-kind inventory without file
+modes.
 
 The inventory is a JSON object with integer `schema_version` (currently `1`)
 and a `parts` array. Each entry has a string `kind` and a unique,
@@ -73,6 +79,7 @@ files directly with marketplace output disabled.
 | <a id="apm_pack-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="apm_pack-deps"></a>deps |  Optional verified lockfile dependency hub target (such as `@my_deps//:files`) from `apm.from_lock`.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
 | <a id="apm_pack-srcs"></a>srcs |  Plugin sources and deployed dependency files, relative to the manifest directory.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
+| <a id="apm_pack-archive_format"></a>archive_format |  Archive format for the default output: `"tar.gz"` (default) or `"zip"`.   | String | optional |  `"tar.gz"`  |
 | <a id="apm_pack-lockfile"></a>lockfile |  Single YAML file for the APM project lockfile, staged as `apm.lock.yaml`.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="apm_pack-manifest"></a>manifest |  Single YAML file for the APM project manifest, staged as `apm.yml`. Its directory defines the project root.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 
@@ -93,7 +100,7 @@ The Agent Plugin bundle produced by `apm_pack`.
 
 | Name  | Description |
 | :------------- | :------------- |
-| <a id="ApmPackInfo-archive"></a>archive |  The Agent Plugin `.tar.gz` File, also available via DefaultInfo.    |
-| <a id="ApmPackInfo-directory"></a>directory |  The unpacked plugin as a Bazel directory File.    |
+| <a id="ApmPackInfo-archive"></a>archive |  The Agent Plugin archive File (`.tar.gz` by default, or `.zip` when `archive_format = "zip"`), also available via DefaultInfo.    |
+| <a id="ApmPackInfo-directory"></a>directory |  The unpacked plugin as a Bazel directory File. Bazel marks every file in a directory output executable and does not preserve file modes; use `archive` when file modes matter.    |
 | <a id="ApmPackInfo-manifest_path"></a>manifest_path |  The plugin manifest path relative to the directory root.    |
 | <a id="ApmPackInfo-packed_primitives"></a>packed_primitives |  The JSON packed parts inventory, also available via the packed_primitives output group.    |

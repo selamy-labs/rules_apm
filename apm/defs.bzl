@@ -40,8 +40,8 @@ load("//apm/private:from_lock.bzl", "ApmLockHubInfo")
 ApmPackInfo = provider(
     doc = "The Agent Plugin bundle produced by `apm_pack`.",
     fields = {
-        "archive": "The Agent Plugin `.tar.gz` File, also available via DefaultInfo.",
-        "directory": "The unpacked plugin as a Bazel directory File.",
+        "archive": "The Agent Plugin archive File (`.tar.gz` by default, or `.zip` when `archive_format = \"zip\"`), also available via DefaultInfo.",
+        "directory": "The unpacked plugin as a Bazel directory File. Bazel marks every file in a directory output executable and does not preserve file modes; use `archive` when file modes matter.",
         "manifest_path": "The plugin manifest path relative to the directory root.",
         "packed_primitives": "The JSON packed parts inventory, also available via the packed_primitives output group.",
     },
@@ -85,13 +85,21 @@ def _lock_dependencies(ctx):
 
 def _apm_pack_impl(ctx):
     tool = ctx.toolchains[_TOOLCHAIN]
-    archive = ctx.actions.declare_file(ctx.label.name + ".tar.gz")
+    archive_format = ctx.attr.archive_format
+    archive = ctx.actions.declare_file(ctx.label.name + "." + archive_format)
     directory = ctx.actions.declare_directory(ctx.label.name + ".plugin")
     packed_primitives = ctx.actions.declare_file(ctx.label.name + ".primitives.json")
     project = ctx.actions.declare_file(ctx.label.name + ".apm-inputs.json")
     files = _project_inputs(ctx.file.manifest, ctx.file.lockfile, ctx.files.srcs)
     dependencies, dep_files = _lock_dependencies(ctx)
-    payload = {"files": files, "dependencies": dependencies} if dependencies else files
+    if dependencies or archive_format != "tar.gz":
+        payload = {
+            "files": files,
+            "dependencies": dependencies,
+            "archive_format": archive_format,
+        }
+    else:
+        payload = files
     ctx.actions.write(project, json.encode(payload))
 
     ctx.actions.run(
@@ -130,8 +138,14 @@ apm_pack = rule(
     implementation = _apm_pack_impl,
     doc = """Packs a locked APM project in Agent Plugins v1 format.
 
-The default output is `<name>.tar.gz`. The `directory` and `packed_primitives`
-output groups expose `<name>.plugin/` and `<name>.primitives.json`.
+The default output is `<name>.tar.gz`, or `<name>.zip` when
+`archive_format = "zip"`. Both archive formats contain the same paths, file
+contents, and executable bits. The `directory` and `packed_primitives` output
+groups expose `<name>.plugin/` and `<name>.primitives.json`. The `directory`
+output does not keep file modes because Bazel marks every file in a directory
+output executable; use the archive output (`.tar.gz` or `.zip`) when file modes
+matter, while `packed_primitives` stays a path-and-kind inventory without file
+modes.
 
 The inventory is a JSON object with integer `schema_version` (currently `1`)
 and a `parts` array. Each entry has a string `kind` and a unique,
@@ -148,6 +162,11 @@ an offline deployment view from a resolution-only lock. APM pack uses those
 files directly with marketplace output disabled.
 """,
     attrs = {
+        "archive_format": attr.string(
+            doc = "Archive format for the default output: `\"tar.gz\"` (default) or `\"zip\"`.",
+            default = "tar.gz",
+            values = ["tar.gz", "zip"],
+        ),
         "deps": attr.label_list(
             doc = "Optional verified lockfile dependency hub target (such as `@my_deps//:files`) from `apm.from_lock`.",
         ),

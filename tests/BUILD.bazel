@@ -7,6 +7,11 @@ load(
     "mismatched_hub_test",
     "non_hub_deps_test",
 )
+load(
+    ":zip_archive_defs_test.bzl",
+    "default_tar_gz_output_test",
+    "zip_output_test",
+)
 
 py_test(
     name = "lock_pack_test",
@@ -89,4 +94,62 @@ py_test(
     name = "archive_digest_test",
     srcs = ["archive_digest_test.py"],
     deps = ["//apm/private:pack_lib"],
+)
+
+_ZIP_FIXTURE_SRCS = glob(["testdata/zip_archive/skills/**"])
+
+apm_pack(
+    name = "tar_fixture",
+    testonly = True,
+    srcs = _ZIP_FIXTURE_SRCS,
+    lockfile = "testdata/zip_archive/apm.lock.yaml",
+    manifest = "testdata/zip_archive/apm.yml",
+)
+
+apm_pack(
+    name = "zip_fixture",
+    testonly = True,
+    srcs = _ZIP_FIXTURE_SRCS,
+    archive_format = "zip",
+    lockfile = "testdata/zip_archive/apm.lock.yaml",
+    manifest = "testdata/zip_archive/apm.yml",
+)
+
+apm_pack(
+    name = "zip_fixture_repeat",
+    testonly = True,
+    srcs = _ZIP_FIXTURE_SRCS,
+    archive_format = "zip",
+    lockfile = "testdata/zip_archive/apm.lock.yaml",
+    manifest = "testdata/zip_archive/apm.yml",
+)
+
+default_tar_gz_output_test(
+    name = "default_tar_gz_output_test",
+    target_under_test = ":tar_fixture",
+)
+
+zip_output_test(
+    name = "zip_output_test",
+    target_under_test = ":zip_fixture",
+)
+
+py_test(
+    name = "zip_archive_test",
+    testonly = True,
+    srcs = ["zip_archive_test.py"],
+    args = [
+        "$(rlocationpath :tar_fixture)",
+        "$(rlocationpath :zip_fixture)",
+        "$(rlocationpath :zip_fixture_repeat)",
+    ],
+    data = [
+        ":tar_fixture",
+        ":zip_fixture",
+        ":zip_fixture_repeat",
+    ],
+    deps = [
+        "//apm/private:pack_lib",
+        "@rules_python//python/runfiles",
+    ],
 )
