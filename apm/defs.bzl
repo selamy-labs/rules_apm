@@ -50,13 +50,15 @@ ApmPackInfo = provider(
 _TOOLCHAIN = Label("//apm:toolchain_type")
 
 def _project_inputs(manifest, lockfile, sources):
-    files = {"apm.yml": manifest.path, "apm.lock.yaml": lockfile.path}
+    files = {"apm.yml": manifest.path}
+    if lockfile:
+        files["apm.lock.yaml"] = lockfile.path
     prefix = manifest.short_path[:-len(manifest.basename)]
     for source in sources:
         relative = source.short_path.removeprefix(prefix)
         if not source.short_path.startswith(prefix) or relative.startswith("../"):
             fail("srcs must be under the manifest directory: {}".format(source.short_path))
-        if source.is_directory or relative in files:
+        if source.is_directory or relative in files or relative == "apm.lock.yaml":
             fail("srcs must contain distinct files other than the manifest and lockfile: {}".format(relative))
         files[relative] = source.path
     return files
@@ -64,6 +66,8 @@ def _project_inputs(manifest, lockfile, sources):
 def _lock_dependencies(ctx):
     if not ctx.attr.deps:
         return [], []
+    if not ctx.attr.lockfile:
+        fail("deps requires lockfile")
     if len(ctx.attr.deps) != 1:
         fail("deps accepts at most one lockfile dependency hub target")
     target = ctx.attr.deps[0]
@@ -94,6 +98,10 @@ def _apm_pack_impl(ctx):
     payload = {"files": files, "dependencies": dependencies} if dependencies else files
     ctx.actions.write(project, json.encode(payload))
 
+    direct_inputs = [ctx.file.manifest, project, tool.executable] + ctx.files.srcs
+    if ctx.file.lockfile:
+        direct_inputs.append(ctx.file.lockfile)
+
     ctx.actions.run(
         executable = tool.runner,
         arguments = [
@@ -104,7 +112,7 @@ def _apm_pack_impl(ctx):
             packed_primitives.path,
         ],
         inputs = depset(
-            [ctx.file.manifest, ctx.file.lockfile, project, tool.executable] + ctx.files.srcs,
+            direct_inputs,
             transitive = [tool.runtime] + dep_files,
         ),
         outputs = [archive, directory, packed_primitives],
@@ -128,7 +136,7 @@ def _apm_pack_impl(ctx):
 
 apm_pack = rule(
     implementation = _apm_pack_impl,
-    doc = """Packs a locked APM project in Agent Plugins v1 format.
+    doc = """Packs an APM project in Agent Plugins v1 format.
 
 The default output is `<name>.tar.gz`. The `directory` and `packed_primitives`
 output groups expose `<name>.plugin/` and `<name>.primitives.json`.
@@ -141,11 +149,14 @@ case-sensitive comparison. It lists files under `skills/` as `skill`
 and `mcp.json` as `mcp` when packed, including empty MCP configurations.
 Version 1 readers ignore unknown fields and part kinds.
 
-The manifest must declare a `dependencies` mapping, which may be empty. Declare
-all local plugin files and any deployed files referenced by the lockfile in
-`srcs`, or pass the verified hub target from `apm.from_lock` in `deps` to stage
-an offline deployment view from a resolution-only lock. APM pack uses those
-files directly with marketplace output disabled.
+The manifest must declare a `dependencies` mapping, which may be empty. When
+the manifest declares no dependencies, `lockfile` may be omitted and `apm_pack`
+runs APM without a lockfile. When the manifest declares dependencies (or `deps`
+is set), `lockfile` is required; omitting it fails the build. Declare all local
+plugin files and any deployed files referenced by the lockfile in `srcs`, or
+pass the verified hub target from `apm.from_lock` in `deps` to stage an offline
+deployment view from a resolution-only lock. APM pack uses those files directly
+with marketplace output disabled.
 """,
     attrs = {
         "deps": attr.label_list(
@@ -157,9 +168,8 @@ files directly with marketplace output disabled.
             mandatory = True,
         ),
         "lockfile": attr.label(
-            doc = "Single YAML file for the APM project lockfile, staged as `apm.lock.yaml`.",
+            doc = "Optional single YAML file for the APM project lockfile, staged as `apm.lock.yaml`. Required when the manifest declares dependencies or when `deps` is set; may be omitted when the manifest declares no dependencies.",
             allow_single_file = [".yaml", ".yml"],
-            mandatory = True,
         ),
         "srcs": attr.label_list(
             doc = "Plugin sources and deployed dependency files, relative to the manifest directory.",
