@@ -1,4 +1,89 @@
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//apm:defs.bzl", "apm_pack")
+load(
+    ":lock_pack_defs_test.bzl",
+    "fake_hub",
+    "hub_action_inputs_test",
+    "mismatched_hub_test",
+    "non_hub_deps_test",
+)
+
+py_test(
+    name = "lock_pack_test",
+    srcs = ["lock_pack_test.py"],
+    python_version = "3.12",
+    deps = [
+        "//apm/private:stage_lock_lib",
+        "@apm_lock_yaml//:yaml",
+    ],
+)
+
+fake_hub(
+    name = "matching_hub",
+    testonly = True,
+    dep_file = "//apm:testdata/skills/Zebra/SKILL.md",
+    lockfile = "//apm:testdata/analysis/apm.lock.yaml",
+    manifest = "//apm:testdata/analysis/apm.yml",
+    tags = ["manual"],
+)
+
+fake_hub(
+    name = "other_hub",
+    testonly = True,
+    dep_file = "//apm:testdata/skills/Zebra/SKILL.md",
+    lockfile = "//apm:testdata/apm.lock.yaml",
+    manifest = "//apm:testdata/apm.yml",
+    tags = ["manual"],
+)
+
+apm_pack(
+    name = "packed_with_hub",
+    testonly = True,
+    lockfile = "//apm:testdata/analysis/apm.lock.yaml",
+    manifest = "//apm:testdata/analysis/apm.yml",
+    tags = ["manual"],
+    deps = [":matching_hub"],
+)
+
+filegroup(
+    name = "plain_filegroup",
+    testonly = True,
+    srcs = ["//apm:testdata/skills/Zebra/SKILL.md"],
+    tags = ["manual"],
+)
+
+apm_pack(
+    name = "packed_with_non_hub",
+    testonly = True,
+    lockfile = "//apm:testdata/analysis/apm.lock.yaml",
+    manifest = "//apm:testdata/analysis/apm.yml",
+    tags = ["manual"],
+    deps = [":plain_filegroup"],
+)
+
+apm_pack(
+    name = "packed_with_mismatched_hub",
+    testonly = True,
+    lockfile = "//apm:testdata/analysis/apm.lock.yaml",
+    manifest = "//apm:testdata/analysis/apm.yml",
+    tags = ["manual"],
+    deps = [":other_hub"],
+)
+
+hub_action_inputs_test(
+    name = "hub_action_inputs_test",
+    target_under_test = ":packed_with_hub",
+)
+
+non_hub_deps_test(
+    name = "non_hub_deps_test",
+    target_under_test = ":packed_with_non_hub",
+)
+
+mismatched_hub_test(
+    name = "mismatched_hub_test",
+    target_under_test = ":packed_with_mismatched_hub",
+)
 
 py_test(
     name = "archive_digest_test",

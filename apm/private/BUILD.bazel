@@ -1,11 +1,22 @@
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
+bzl_library(
+    name = "from_lock",
+    srcs = ["from_lock.bzl"],
+    visibility = ["//apm:__pkg__"],
+)
+
 py_binary(
     name = "pack",
-    srcs = ["pack.py"],
+    srcs = [
+        "pack.py",
+        "stage_lock.py",
+    ],
     visibility = ["//apm/toolchains:__pkg__"],
+    deps = ["@apm_lock_yaml//:yaml"],
 )
 
 exports_files([
@@ -26,9 +37,20 @@ py_binary(
 
 # Repository tests
 py_library(
-    name = "pack_lib",
-    srcs = ["pack.py"],
+    name = "stage_lock_lib",
+    srcs = ["stage_lock.py"],
     visibility = ["//tests:__subpackages__"],
+    deps = ["@apm_lock_yaml//:yaml"],
+)
+
+py_library(
+    name = "pack_lib",
+    srcs = [
+        "pack.py",
+        "stage_lock.py",
+    ],
+    visibility = ["//tests:__subpackages__"],
+    deps = ["@apm_lock_yaml//:yaml"],
 )
 
 py_test(
@@ -36,7 +58,9 @@ py_test(
     srcs = [
         "pack.py",
         "pack_test.py",
+        "stage_lock.py",
     ],
+    deps = ["@apm_lock_yaml//:yaml"],
 )
 
 test_suite(

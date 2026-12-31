@@ -43,7 +43,7 @@ allowed in a dependency package. Build actions use declared files offline.
 <pre>
 load("@rules_apm//apm:defs.bzl", "apm_pack")
 
-apm_pack(<a href="#apm_pack-name">name</a>, <a href="#apm_pack-srcs">srcs</a>, <a href="#apm_pack-lockfile">lockfile</a>, <a href="#apm_pack-manifest">manifest</a>)
+apm_pack(<a href="#apm_pack-name">name</a>, <a href="#apm_pack-deps">deps</a>, <a href="#apm_pack-srcs">srcs</a>, <a href="#apm_pack-lockfile">lockfile</a>, <a href="#apm_pack-manifest">manifest</a>)
 </pre>
 
 Packs a locked APM project in Agent Plugins v1 format.
@@ -61,7 +61,9 @@ Version 1 readers ignore unknown fields and part kinds.
 
 The manifest must declare a `dependencies` mapping, which may be empty. Declare
 all local plugin files and any deployed files referenced by the lockfile in
-`srcs`. APM pack uses those files directly with marketplace output disabled.
+`srcs`, or pass the verified hub target from `apm.from_lock` in `deps` to stage
+an offline deployment view from a resolution-only lock. APM pack uses those
+files directly with marketplace output disabled.
 
 **ATTRIBUTES**
 
@@ -69,6 +71,7 @@ all local plugin files and any deployed files referenced by the lockfile in
 | Name  | Description | Type | Mandatory | Default |
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="apm_pack-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
+| <a id="apm_pack-deps"></a>deps |  Optional verified lockfile dependency hub target (such as `@my_deps//:files`) from `apm.from_lock`.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
 | <a id="apm_pack-srcs"></a>srcs |  Plugin sources and deployed dependency files, relative to the manifest directory.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
 | <a id="apm_pack-lockfile"></a>lockfile |  Single YAML file for the APM project lockfile, staged as `apm.lock.yaml`.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="apm_pack-manifest"></a>manifest |  Single YAML file for the APM project manifest, staged as `apm.yml`. Its directory defines the project root.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |

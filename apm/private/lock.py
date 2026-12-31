@@ -150,6 +150,7 @@ def locked_input(anchor: str, row: dict) -> tuple[str, dict]:
         path = row.get("local_path", "")
         return path, {
             "local": local_package(anchor, path),
+            "local_path": path,
             "digest": row["content_hash"],
         }
     if row.get("source") or row.get("local_path"):

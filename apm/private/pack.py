@@ -13,6 +13,8 @@ import tarfile
 import tempfile
 import zlib
 
+from apm.private import stage_lock
+
 _GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
 _MAX_STORED_BLOCK = 65535
 
@@ -109,9 +111,24 @@ def write_directory(
         handle.write(json.dumps({"schema_version": 1, "parts": parts}) + "\n")
 
 
+def _stage_inputs(project: pathlib.Path, spec: dict) -> None:
+    if "files" in spec and "dependencies" in spec:
+        files = spec["files"]
+        dependencies = spec["dependencies"]
+    else:
+        files = spec
+        dependencies = []
+    for relative, source in files.items():
+        destination = project / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, destination)
+    if dependencies:
+        stage_lock.stage_dependencies(project, dependencies)
+
+
 def pack(
     executable: pathlib.Path,
-    inputs: dict[str, str],
+    inputs: dict,
     archive: pathlib.Path,
     directory: pathlib.Path,
     inventory: pathlib.Path,
@@ -121,10 +138,7 @@ def pack(
         root = pathlib.Path(temp_dir)
         project = root / "project"
         dist = root / "dist"
-        for relative, source in inputs.items():
-            destination = project / relative
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(source, destination)
+        _stage_inputs(project, inputs)
 
         home = root / "home"
         home.mkdir()
