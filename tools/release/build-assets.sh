@@ -37,7 +37,7 @@ write_archive() (
 
   git -c tar.umask=0022 archive --format=tar --prefix="$stem/" HEAD -- . \
     ':(exclude,glob)**/*_test.py' ':(exclude,glob)**/*_test.bzl' ':(exclude,glob)**/*_test.cjs' \
-    ':(exclude)apm/testdata' ':(exclude)tools/BUILD.bazel' |
+    ':(exclude)apm/testdata' ':(exclude)tests' ':(exclude)tools/BUILD.bazel' |
     tar --extract --file=- --same-permissions --directory="$stage"
   timestamp=$(git show -s --format=%ct HEAD)
 
