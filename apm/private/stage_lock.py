@@ -1,5 +1,7 @@
 """Derive APM's offline deployment view from verified lockfile hub inputs."""
 
+from __future__ import annotations
+
 import hashlib
 import pathlib
 import re

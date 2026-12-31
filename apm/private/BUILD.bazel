@@ -45,8 +45,12 @@ py_library(
 
 py_library(
     name = "pack_lib",
-    srcs = ["pack.py"],
+    srcs = [
+        "pack.py",
+        "stage_lock.py",
+    ],
     visibility = ["//tests:__subpackages__"],
+    deps = ["@apm_lock_yaml//:yaml"],
 )
 
 py_test(

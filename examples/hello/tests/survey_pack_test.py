@@ -1,5 +1,7 @@
 """Verify offline apm_pack outputs built from verified lockfile hub inputs."""
 
+from __future__ import annotations
+
 import json
 import pathlib
 import sys
