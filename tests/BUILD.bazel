@@ -7,6 +7,12 @@ load(
     "mismatched_hub_test",
     "non_hub_deps_test",
 )
+load(
+    ":symlink_srcs_defs_test.bzl",
+    "apm_tool",
+    "symlink_file",
+    "unresolved_symlink_file",
+)
 
 py_test(
     name = "lock_pack_test",
@@ -89,4 +95,71 @@ py_test(
     name = "archive_digest_test",
     srcs = ["archive_digest_test.py"],
     deps = ["//apm/private:pack_lib"],
+)
+
+apm_tool(
+    name = "apm_binary",
+    testonly = True,
+)
+
+symlink_file(
+    name = "symlink_alias",
+    testonly = True,
+    out = "testdata/symlink_srcs/skills/quartz/alias.md",
+    target = "testdata/symlink_srcs/skills/quartz/SKILL.md",
+)
+
+unresolved_symlink_file(
+    name = "unresolved_symlink_alias",
+    testonly = True,
+    out = "testdata/symlink_srcs/skills/quartz/unresolved.md",
+    target_path = "SKILL.md",
+)
+
+apm_pack(
+    name = "symlink_plugin",
+    testonly = True,
+    srcs = [
+        "testdata/symlink_srcs/skills/quartz/SKILL.md",
+        ":symlink_alias",
+    ],
+    lockfile = "testdata/symlink_srcs/apm.lock.yaml",
+    manifest = "testdata/symlink_srcs/apm.yml",
+)
+
+apm_pack(
+    name = "unresolved_symlink_plugin",
+    testonly = True,
+    srcs = [
+        "testdata/symlink_srcs/skills/quartz/SKILL.md",
+        ":unresolved_symlink_alias",
+    ],
+    lockfile = "testdata/symlink_srcs/apm.lock.yaml",
+    manifest = "testdata/symlink_srcs/apm.yml",
+)
+
+py_test(
+    name = "symlink_srcs_test",
+    testonly = True,
+    srcs = ["symlink_srcs_test.py"],
+    args = [
+        "$(rlocationpath :symlink_plugin)",
+        "$(rlocationpath :unresolved_symlink_plugin)",
+        "$(rlocationpath :apm_binary)",
+        "$(rlocationpath testdata/symlink_srcs/apm.yml)",
+        "$(rlocationpath testdata/symlink_srcs/apm.lock.yaml)",
+        "$(rlocationpath testdata/symlink_srcs/skills/quartz/SKILL.md)",
+    ],
+    data = [
+        "testdata/symlink_srcs/apm.lock.yaml",
+        "testdata/symlink_srcs/apm.yml",
+        "testdata/symlink_srcs/skills/quartz/SKILL.md",
+        ":apm_binary",
+        ":symlink_plugin",
+        ":unresolved_symlink_plugin",
+    ],
+    deps = [
+        "//apm/private:pack_lib",
+        "@rules_python//python/runfiles",
+    ],
 )

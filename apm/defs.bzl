@@ -51,15 +51,21 @@ _TOOLCHAIN = Label("//apm:toolchain_type")
 
 def _project_inputs(manifest, lockfile, sources):
     files = {"apm.yml": manifest.path, "apm.lock.yaml": lockfile.path}
+    seen = dict(files)
+    staged = []
     prefix = manifest.short_path[:-len(manifest.basename)]
     for source in sources:
         relative = source.short_path.removeprefix(prefix)
         if not source.short_path.startswith(prefix) or relative.startswith("../"):
             fail("srcs must be under the manifest directory: {}".format(source.short_path))
-        if source.is_directory or relative in files:
+        if source.is_directory or relative in seen:
             fail("srcs must contain distinct files other than the manifest and lockfile: {}".format(relative))
+        seen[relative] = source.path
+        if source.is_symlink:
+            continue
         files[relative] = source.path
-    return files
+        staged.append(source)
+    return files, staged
 
 def _lock_dependencies(ctx):
     if not ctx.attr.deps:
@@ -89,7 +95,7 @@ def _apm_pack_impl(ctx):
     directory = ctx.actions.declare_directory(ctx.label.name + ".plugin")
     packed_primitives = ctx.actions.declare_file(ctx.label.name + ".primitives.json")
     project = ctx.actions.declare_file(ctx.label.name + ".apm-inputs.json")
-    files = _project_inputs(ctx.file.manifest, ctx.file.lockfile, ctx.files.srcs)
+    files, staged_sources = _project_inputs(ctx.file.manifest, ctx.file.lockfile, ctx.files.srcs)
     dependencies, dep_files = _lock_dependencies(ctx)
     payload = {"files": files, "dependencies": dependencies} if dependencies else files
     ctx.actions.write(project, json.encode(payload))
@@ -104,7 +110,7 @@ def _apm_pack_impl(ctx):
             packed_primitives.path,
         ],
         inputs = depset(
-            [ctx.file.manifest, ctx.file.lockfile, project, tool.executable] + ctx.files.srcs,
+            [ctx.file.manifest, ctx.file.lockfile, project, tool.executable] + staged_sources,
             transitive = [tool.runtime] + dep_files,
         ),
         outputs = [archive, directory, packed_primitives],
@@ -144,8 +150,10 @@ Version 1 readers ignore unknown fields and part kinds.
 The manifest must declare a `dependencies` mapping, which may be empty. Declare
 all local plugin files and any deployed files referenced by the lockfile in
 `srcs`, or pass the verified hub target from `apm.from_lock` in `deps` to stage
-an offline deployment view from a resolution-only lock. APM pack uses those
-files directly with marketplace output disabled.
+an offline deployment view from a resolution-only lock. Symlinked files in
+`srcs` are skipped to match `apm pack`; replace a symlink with a regular file
+to include it in the bundle. APM pack uses those files directly with
+marketplace output disabled.
 """,
     attrs = {
         "deps": attr.label_list(
@@ -162,7 +170,7 @@ files directly with marketplace output disabled.
             mandatory = True,
         ),
         "srcs": attr.label_list(
-            doc = "Plugin sources and deployed dependency files, relative to the manifest directory.",
+            doc = "Plugin sources and deployed dependency files, relative to the manifest directory. Symlinks in `srcs` are skipped to match `apm pack`.",
             allow_files = True,
         ),
     },

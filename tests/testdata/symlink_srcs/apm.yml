@@ -1,0 +1,5 @@
+name: symlink-sample
+version: 0.1.0
+description: A plugin fixture for testing symlinked sources.
+dependencies:
+  apm: []

@@ -17,6 +17,7 @@ from apm.private import stage_lock
 
 _GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
 _MAX_STORED_BLOCK = 65535
+_RESERVED_PROJECT_FILES = frozenset({"apm.yml", "apm.lock.yaml"})
 
 
 def write_stored_gzip(source_tar: pathlib.Path, archive: pathlib.Path) -> None:
@@ -111,14 +112,84 @@ def write_directory(
         handle.write(json.dumps({"schema_version": 1, "parts": parts}) + "\n")
 
 
+def _detect_execroot(input_manifest: pathlib.Path) -> pathlib.Path | None:
+    if input_manifest.is_symlink():
+        raw_target = pathlib.Path(os.readlink(input_manifest))
+        rel_parts = input_manifest.parts
+        if (
+            len(raw_target.parts) > len(rel_parts)
+            and raw_target.parts[-len(rel_parts) :] == rel_parts
+        ):
+            return pathlib.Path(*raw_target.parts[: -len(rel_parts)])
+    if not input_manifest.is_absolute() and input_manifest.parts[:1] == ("bazel-out",):
+        return pathlib.Path.cwd()
+    return None
+
+
+def _unwrap_sandbox_path(
+    source: pathlib.Path, execroot: pathlib.Path | None
+) -> pathlib.Path:
+    if execroot is None or not source.is_symlink():
+        return source
+    target = pathlib.Path(os.readlink(source))
+    if target == execroot / source:
+        return target
+    return source
+
+
+def _has_symlink_component(
+    candidate: pathlib.Path, relative: str, execroot: pathlib.Path | None
+) -> bool:
+    rel_parts = pathlib.PurePosixPath(relative).parts
+    if (
+        len(rel_parts) <= 1
+        or len(candidate.parts) < len(rel_parts)
+        or candidate.parts[-len(rel_parts) :] != rel_parts
+    ):
+        return False
+    prefix = candidate.parts[: -len(rel_parts)]
+    current = pathlib.Path(*prefix) if prefix else pathlib.Path(".")
+    for part in rel_parts:
+        current = current / part
+        if execroot is not None and current.parent == execroot and current.is_symlink():
+            current = current.parent / os.readlink(current)
+        if current.is_symlink():
+            return True
+    return False
+
+
+def is_source_symlink(
+    source: str, relative: str, execroot: pathlib.Path | None = None
+) -> bool:
+    """Return True when a staged source or any project-relative parent is a symlink."""
+    candidate = _unwrap_sandbox_path(pathlib.Path(source), execroot)
+    if candidate.is_symlink():
+        if execroot is not None and candidate.parent == execroot:
+            return (candidate.parent / os.readlink(candidate)).is_symlink()
+        return True
+    return _has_symlink_component(candidate, relative, execroot)
+
+
 def _stage_inputs(project: pathlib.Path, spec: dict) -> None:
-    if "files" in spec and "dependencies" in spec:
+    if "files" in spec:
         files = spec["files"]
-        dependencies = spec["dependencies"]
+        dependencies = spec.get("dependencies", [])
+        execroot_value = spec.get("execroot")
     else:
         files = spec
         dependencies = []
+        execroot_value = None
+    execroot = pathlib.Path(execroot_value) if execroot_value else None
     for relative, source in files.items():
+        if relative not in _RESERVED_PROJECT_FILES and is_source_symlink(
+            source, relative, execroot
+        ):
+            print(
+                f"[!] Skipped symlinked source file {relative}: "
+                "apm_pack does not follow symlinks in srcs.",
+                file=sys.stderr,
+            )
+            continue
         destination = project / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(source, destination)
@@ -198,9 +269,15 @@ def main(argv: list[str] | None = None) -> int:
     executable_path, input_manifest, archive_path, directory_path, inventory_path = map(
         pathlib.Path, argv
     )
+    spec = json.loads(input_manifest.read_text(encoding="utf-8"))
+    if "files" not in spec:
+        spec = {"files": spec, "dependencies": []}
+    execroot = _detect_execroot(input_manifest)
+    if execroot is not None:
+        spec["execroot"] = str(execroot)
     pack(
         executable_path,
-        json.loads(input_manifest.read_text(encoding="utf-8")),
+        spec,
         archive_path,
         directory_path,
         inventory_path,

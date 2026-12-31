@@ -62,8 +62,10 @@ Version 1 readers ignore unknown fields and part kinds.
 The manifest must declare a `dependencies` mapping, which may be empty. Declare
 all local plugin files and any deployed files referenced by the lockfile in
 `srcs`, or pass the verified hub target from `apm.from_lock` in `deps` to stage
-an offline deployment view from a resolution-only lock. APM pack uses those
-files directly with marketplace output disabled.
+an offline deployment view from a resolution-only lock. Symlinked files in
+`srcs` are skipped to match `apm pack`; replace a symlink with a regular file
+to include it in the bundle. APM pack uses those files directly with
+marketplace output disabled.
 
 **ATTRIBUTES**
 
@@ -72,7 +74,7 @@ files directly with marketplace output disabled.
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="apm_pack-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="apm_pack-deps"></a>deps |  Optional verified lockfile dependency hub target (such as `@my_deps//:files`) from `apm.from_lock`.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
-| <a id="apm_pack-srcs"></a>srcs |  Plugin sources and deployed dependency files, relative to the manifest directory.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
+| <a id="apm_pack-srcs"></a>srcs |  Plugin sources and deployed dependency files, relative to the manifest directory. Symlinks in `srcs` are skipped to match `apm pack`.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
 | <a id="apm_pack-lockfile"></a>lockfile |  Single YAML file for the APM project lockfile, staged as `apm.lock.yaml`.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="apm_pack-manifest"></a>manifest |  Single YAML file for the APM project manifest, staged as `apm.yml`. Its directory defines the project root.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 
