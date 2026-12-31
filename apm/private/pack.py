@@ -112,14 +112,29 @@ def write_directory(
         handle.write(json.dumps({"schema_version": 1, "parts": parts}) + "\n")
 
 
+def _readlink_path(path: pathlib.Path) -> pathlib.Path:
+    target = os.readlink(path)
+    if os.name == "nt" and target.startswith("\\\\?\\"):
+        target = target[4:]
+    return pathlib.Path(target)
+
+
+def _same_entry(first: pathlib.Path, second: pathlib.Path) -> bool:
+    try:
+        return os.path.samestat(os.lstat(first), os.lstat(second))
+    except OSError:
+        return os.path.normcase(os.path.normpath(str(first))) == os.path.normcase(
+            os.path.normpath(str(second))
+        )
+
+
 def _detect_execroot(input_manifest: pathlib.Path) -> pathlib.Path | None:
     if input_manifest.is_symlink():
-        raw_target = pathlib.Path(os.readlink(input_manifest))
+        raw_target = _readlink_path(input_manifest)
         rel_parts = input_manifest.parts
-        if (
-            len(raw_target.parts) > len(rel_parts)
-            and raw_target.parts[-len(rel_parts) :] == rel_parts
-        ):
+        if len(raw_target.parts) > len(rel_parts) and [
+            os.path.normcase(part) for part in raw_target.parts[-len(rel_parts) :]
+        ] == [os.path.normcase(part) for part in rel_parts]:
             return pathlib.Path(*raw_target.parts[: -len(rel_parts)])
     if not input_manifest.is_absolute() and input_manifest.parts[:1] == ("bazel-out",):
         return pathlib.Path.cwd()
@@ -131,8 +146,8 @@ def _unwrap_sandbox_path(
 ) -> pathlib.Path:
     if execroot is None or not source.is_symlink():
         return source
-    target = pathlib.Path(os.readlink(source))
-    if target == execroot / source:
+    target = _readlink_path(source)
+    if _same_entry(target, execroot / source):
         return target
     return source
 
@@ -144,15 +159,20 @@ def _has_symlink_component(
     if (
         len(rel_parts) <= 1
         or len(candidate.parts) < len(rel_parts)
-        or candidate.parts[-len(rel_parts) :] != rel_parts
+        or [os.path.normcase(part) for part in candidate.parts[-len(rel_parts) :]]
+        != [os.path.normcase(part) for part in rel_parts]
     ):
         return False
     prefix = candidate.parts[: -len(rel_parts)]
     current = pathlib.Path(*prefix) if prefix else pathlib.Path(".")
     for part in rel_parts:
         current = current / part
-        if execroot is not None and current.parent == execroot and current.is_symlink():
-            current = current.parent / os.readlink(current)
+        if (
+            execroot is not None
+            and _same_entry(current.parent, execroot)
+            and current.is_symlink()
+        ):
+            current = current.parent / _readlink_path(current)
         if current.is_symlink():
             return True
     return False
@@ -164,8 +184,8 @@ def is_source_symlink(
     """Return True when a staged source or any project-relative parent is a symlink."""
     candidate = _unwrap_sandbox_path(pathlib.Path(source), execroot)
     if candidate.is_symlink():
-        if execroot is not None and candidate.parent == execroot:
-            return (candidate.parent / os.readlink(candidate)).is_symlink()
+        if execroot is not None and _same_entry(candidate.parent, execroot):
+            return (candidate.parent / _readlink_path(candidate)).is_symlink()
         return True
     return _has_symlink_component(candidate, relative, execroot)
 

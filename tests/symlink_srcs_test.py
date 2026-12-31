@@ -218,6 +218,17 @@ class SymlinkSrcsTest(unittest.TestCase):
             finally:
                 os.chdir(old_cwd)
 
+    def test_windows_extended_prefix_readlink_is_normalized(self):
+        with (
+            mock.patch.object(os, "name", "nt"),
+            mock.patch.object(
+                os, "readlink", return_value="\\\\?\\C:\\execroot\\skills\\a\\SKILL.md"
+            ),
+        ):
+            target = pack._readlink_path(pathlib.Path("skills/a/SKILL.md"))
+
+        self.assertEqual(str(target), "C:\\execroot\\skills\\a\\SKILL.md")
+
 
 def main(argv: list[str] | None = None) -> int:
     if argv is None:
