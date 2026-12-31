@@ -1,10 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Add `apm.from_lock` and a dependency hub for direct GitHub packages and
-  same-module local APM packages pinned by APM 1.0.2.
-
 ## 0.1.0
 
 - Package locked APM projects as Agent Plugins v1 bundles with an archive

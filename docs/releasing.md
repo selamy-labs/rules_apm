@@ -19,6 +19,8 @@ archive also allows it to cover the README inside the archive.
 
 The owner should configure these settings through the repository's
 governance work in [#12](https://github.com/selamy-labs/rules_apm/issues/12).
+Follow this order. Actions must be allowed to create pull requests before
+`RELEASE_PLEASE_ENABLED` is set, or the proposal job fails.
 
 1. Under **Settings → General → Pull Requests**, enable **Allow squash
   merging** and set **Default commit message** to **Pull request title**.
@@ -73,6 +75,10 @@ to revert it with the title `revert: undo release <version>`. Remove
 `autorelease: pending` from the original merged release pull request
 before merging the revert, then merge the fix. The version downgrade
 skips publication and Release Please can propose again.
+Keep the version commit of a published release. Undo the faulty change in a
+pull request titled `revert: <what is undone>` and release the next patch.
+Lowering the version after publication makes Release Please propose the
+published number again, and that publication fails because its tag exists.
 If an interrupted upload leaves a draft, check it in Releases and
 remove the incomplete draft before rerunning publication.
 

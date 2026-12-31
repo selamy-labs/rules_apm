@@ -47,7 +47,7 @@ class BuildAssetsTest(unittest.TestCase):
 
         self.assertEqual(test_inputs, [])
 
-    def test_release_archive_builds_hello_plugin(self):
+    def test_release_archive_builds_hello_example(self):
         destination = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         with tarfile.open(self.archives[0], "r:gz") as archive:
             archive.extractall(destination, filter="data")
@@ -59,7 +59,14 @@ class BuildAssetsTest(unittest.TestCase):
         )
 
         result = subprocess.run(
-            [*bazel, "build", "--jobs=4", "--lockfile_mode=error", "//:plugin"],
+            [
+                *bazel,
+                "build",
+                "--jobs=4",
+                "--lockfile_mode=error",
+                "//:plugin",
+                "//:locked_dependency_files",
+            ],
             cwd=example,
         )
 
