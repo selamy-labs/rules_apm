@@ -10,6 +10,7 @@ import ruamel.yaml
 _NON_PORTABLE_DIRS = frozenset(
     {"agents", "commands", "prompts", "instructions", "hooks", "extensions"}
 )
+_PROJECT_SKILL_ROOTS = ("skills", ".apm/skills", ".agents/skills")
 _SKIP_SKILL_ROOT_FILES = frozenset({"apm.yml", "apm.lock.yaml", "plugin.json"})
 _VALID_SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -83,16 +84,56 @@ def _deployed_mappings(row: dict, files: dict[str, str]) -> dict[str, str]:
     return mapped
 
 
+def _existing_skills(project: pathlib.Path) -> dict[str, tuple[str, str]]:
+    skills: dict[str, tuple[str, str]] = {}
+    for root in _PROJECT_SKILL_ROOTS:
+        directory = project / root
+        if not directory.is_dir():
+            continue
+        entries = (entry for entry in sorted(directory.iterdir()) if entry.is_dir())
+        for entry in entries:
+            skills.setdefault(
+                entry.name.casefold(), (entry.name, f"{root}/{entry.name}")
+            )
+    return skills
+
+
+def _claim_staged_skill(
+    claimed_skills: dict[str, tuple[str, str]],
+    parts: tuple[str, ...],
+    origin: str,
+    deployed_rel: str,
+) -> None:
+    if len(parts) < 3 or parts[0] != ".agents" or parts[1] != "skills":
+        return
+    skill_name = parts[2]
+    folded = skill_name.casefold()
+    existing = claimed_skills.get(folded)
+    if existing is None:
+        claimed_skills[folded] = (skill_name, origin)
+        return
+    existing_name, existing_origin = existing
+    if (existing_name, existing_origin) != (skill_name, origin):
+        raise ValueError(
+            f"Colliding staged path {deployed_rel}: "
+            f"skill {skill_name!r} from {origin} clashes with "
+            f"{existing_name!r} from {existing_origin}"
+        )
+
+
 def _stage_row_files(
     project: pathlib.Path,
+    origin: str,
     mappings: dict[str, str],
     claimed: set[str],
+    claimed_skills: dict[str, tuple[str, str]],
 ) -> tuple[list[str], dict[str, str]]:
     hashes: dict[str, str] = {}
     for deployed_rel, source in sorted(mappings.items()):
         parts = pathlib.PurePosixPath(deployed_rel).parts
         if not parts or parts[0] != ".agents" or ".." in parts:
             raise ValueError(f"Unsafe staged dependency path: {deployed_rel}")
+        _claim_staged_skill(claimed_skills, parts, origin, deployed_rel)
         destination = project / deployed_rel
         if deployed_rel in claimed or destination.exists():
             raise ValueError(f"Colliding staged path: {deployed_rel}")
@@ -121,9 +162,13 @@ def stage_dependencies(project: pathlib.Path, dependencies: list[dict]) -> None:
         raise ValueError("Verified lockfile hub inputs do not match apm.lock.yaml")
 
     claimed: set[str] = set()
+    claimed_skills = _existing_skills(project)
     for row, key in zip(rows, row_keys):
-        mappings = _deployed_mappings(row, hub_by_key[key]["files"])
-        deployed_files, deployed_hashes = _stage_row_files(project, mappings, claimed)
+        dep = hub_by_key[key]
+        mappings = _deployed_mappings(row, dep["files"])
+        deployed_files, deployed_hashes = _stage_row_files(
+            project, dep["key"], mappings, claimed, claimed_skills
+        )
         row["deployed_files"] = deployed_files
         row["deployed_file_hashes"] = deployed_hashes
 

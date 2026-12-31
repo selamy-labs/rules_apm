@@ -171,6 +171,85 @@ class StageLockTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Colliding staged path"):
                 stage_lock.stage_dependencies(project, hub_deps)
 
+    def test_dependency_skill_clashing_with_project_skill_is_rejected(self):
+        remote_key = f"selamy-labs/rules_apm/apm/testdata/skills/Zebra#{_COMMIT}"
+        cases = [
+            ("skills", "zebra", "zebra", remote_key),
+            ("skills", "Zebra", "zebra", remote_key),
+            (".apm/skills", "zebra", "zebra", remote_key),
+            (".apm/skills", "Zebra", "zebra", remote_key),
+            (".agents/skills", "Zebra", "zebra", remote_key),
+            ("skills", "Kiln-Label", "kiln-label", "../kiln"),
+            (".apm/skills", "kiln-label", "kiln-label", "../kiln"),
+        ]
+        for folder, project_skill, dep_skill, dep_origin in cases:
+            with (
+                self.subTest(
+                    folder=folder,
+                    project_skill=project_skill,
+                    dep_skill=dep_skill,
+                ),
+                tempfile.TemporaryDirectory() as temp_dir,
+            ):
+                root = pathlib.Path(temp_dir)
+                manifest, lock, hub_deps = _resolution_only_fixture(root / "sources")
+                project = root / "project"
+                _write_project(project, manifest, lock)
+                project_skill_file = project / folder / project_skill / "SKILL.md"
+                project_skill_file.parent.mkdir(parents=True)
+                project_skill_file.write_text("OWN\n", encoding="utf-8")
+
+                with self.assertRaises(ValueError) as raised:
+                    stage_lock.stage_dependencies(project, hub_deps)
+
+                message = str(raised.exception)
+                self.assertIn("Colliding", message)
+                self.assertIn(repr(dep_skill), message)
+                self.assertIn(dep_origin, message)
+                self.assertIn(repr(project_skill), message)
+                self.assertIn(f"{folder}/{project_skill}", message)
+                self.assertEqual(
+                    project_skill_file.read_text(encoding="utf-8"), "OWN\n"
+                )
+
+    def test_case_colliding_dependency_skills_are_rejected(self):
+        remote_key = f"selamy-labs/rules_apm/apm/testdata/skills/Zebra#{_COMMIT}"
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = pathlib.Path(temp_dir)
+            manifest, lock, hub_deps = _resolution_only_fixture(root / "sources")
+            kiln_copy = root / "sources/kiln/.apm/skills/Zebra/SKILL.md"
+            kiln_copy.parent.mkdir(parents=True)
+            kiln_copy.write_text("---\nname: Zebra\n---\nDup.\n", encoding="utf-8")
+            hub_deps[0]["files"][".apm/skills/Zebra/SKILL.md"] = str(kiln_copy)
+            project = root / "project"
+            _write_project(project, manifest, lock)
+
+            with self.assertRaises(ValueError) as raised:
+                stage_lock.stage_dependencies(project, hub_deps)
+
+            message = str(raised.exception)
+            self.assertIn("Colliding", message)
+            self.assertIn("'zebra'", message)
+            self.assertIn(remote_key, message)
+            self.assertIn("'Zebra'", message)
+            self.assertIn("../kiln", message)
+
+    def test_non_clashing_project_skill_is_preserved(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = pathlib.Path(temp_dir)
+            manifest, lock, hub_deps = _resolution_only_fixture(root / "sources")
+            project = root / "project"
+            _write_project(project, manifest, lock)
+            own_skill = project / "skills/local-own/SKILL.md"
+            own_skill.parent.mkdir(parents=True)
+            own_skill.write_text("OWN\n", encoding="utf-8")
+
+            stage_lock.stage_dependencies(project, hub_deps)
+
+            self.assertEqual(own_skill.read_text(encoding="utf-8"), "OWN\n")
+            self.assertTrue((project / ".agents/skills/zebra/SKILL.md").is_file())
+            self.assertTrue((project / ".agents/skills/kiln-label/SKILL.md").is_file())
+
     def test_missing_verified_dependency_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = pathlib.Path(temp_dir)
