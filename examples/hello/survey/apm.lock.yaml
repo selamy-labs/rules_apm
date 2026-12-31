@@ -1,0 +1,26 @@
+lockfile_version: "4"
+apm_version: 1.0.2
+manifest_targets: []
+dependencies:
+  - repo_url: _local/kiln
+    name: kiln
+    version: 0.1.0
+    package_type: apm_package
+    source: local
+    local_path: ../kiln
+    content_hash: sha256:5e0ceb03454f64f38d59ac25a1349d5bc11a7a0c7cf76aa55c952c967a164989
+  - repo_url: selamy-labs/rules_apm
+    name: zebra
+    host: github.com
+    resolved_commit: d800d55314bee60d9c27f2be5af94fd44228db7b
+    resolved_ref: d800d55314bee60d9c27f2be5af94fd44228db7b
+    version: unknown
+    virtual_path: apm/testdata/skills/Zebra
+    is_virtual: true
+    package_type: claude_skill
+    content_hash: sha256:9231dee26ffb2c08bb341d9b3a34579e83a7fa0b3b38a6ccc0358e7d4bb7e51c
+    carried_licenses:
+      - path: LICENSE
+        source: LICENSE
+        hash: sha256:c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c
+deployments: []

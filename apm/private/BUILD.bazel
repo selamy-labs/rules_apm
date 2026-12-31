@@ -8,6 +8,22 @@ py_binary(
     visibility = ["//apm/toolchains:__pkg__"],
 )
 
+exports_files([
+    "lock.py",
+    "verify_inputs.py",
+])
+
+py_binary(
+    name = "verify_inputs",
+    srcs = ["verify_inputs.py"],
+    python_version = "3.12",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@apm_lock_source//:apm_cli",
+        "@apm_lock_yaml//:yaml",
+    ],
+)
+
 # Repository tests
 py_test(
     name = "pack_test",
@@ -21,4 +37,18 @@ py_test(
 test_suite(
     name = "pack_inventory_tests",
     tests = [":pack_test"],
+)
+
+py_test(
+    name = "lock_test",
+    srcs = [
+        "lock.py",
+        "lock_test.py",
+        "verify_inputs.py",
+    ],
+    python_version = "3.12",
+    deps = [
+        "@apm_lock_source//:apm_cli",
+        "@apm_lock_yaml//:yaml",
+    ],
 )

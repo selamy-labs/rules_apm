@@ -23,4 +23,4 @@ order-by-type = false
 known-first-party = ["apm", "tools"]
 
 [tool.import-check]
-external-modules = ["python.runfiles.runfiles"]
+external-modules = ["apm_cli.core.target_catalog", "apm_cli.utils.content_hash", "python.runfiles.runfiles"]

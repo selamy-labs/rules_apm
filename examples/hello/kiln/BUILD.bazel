@@ -1,0 +1,5 @@
+filegroup(
+    name = "apm_files",
+    srcs = glob([".apm/**"]) + ["apm.yml"],
+    visibility = ["//visibility:public"],
+)

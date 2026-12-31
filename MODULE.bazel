@@ -9,6 +9,45 @@ bazel_dep(name = "rules_python", version = "1.9.0")
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.toolchain(python_version = "3.12")
+use_repo(python, "python_3_12_host")
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "apm_lock_yaml",
+    build_file_content = """
+load("@rules_python//python:py_library.bzl", "py_library")
+
+py_library(
+    name = "yaml",
+    srcs = glob(["ruamel/yaml/*.py"]),
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+""",
+    sha256 = "9c8ba9eb3e793efdf924b60d521820869d5bf0cb9c6f1b82d82de8295e290b9d",
+    type = "zip",
+    urls = ["https://files.pythonhosted.org/packages/af/fe/b6045c782f1fd1ae317d2a6ca1884857ce5c20f59befe6ab25a8603c43a7/ruamel_yaml-0.18.17-py3-none-any.whl"],
+)
+
+# The APM 1.0.2 source supplies the content-hash implementation.
+http_archive(
+    name = "apm_lock_source",
+    build_file_content = """
+load("@rules_python//python:py_library.bzl", "py_library")
+
+py_library(
+    name = "apm_cli",
+    srcs = glob(["src/apm_cli/**/*.py"]),
+    imports = ["src"],
+    visibility = ["//visibility:public"],
+)
+""",
+    sha256 = "06996d57f252d84b815ae5bb888fd0b109342462f2e59ae8795683bc90da511b",
+    strip_prefix = "apm-c4c9fcdd194174e9fa0079ce7183516e1d837d62",
+    type = "tar.gz",
+    urls = ["https://codeload.github.com/microsoft/apm/tar.gz/c4c9fcdd194174e9fa0079ce7183516e1d837d62"],
+)
 
 apm = use_extension("//:extensions.bzl", "apm")
 use_repo(
