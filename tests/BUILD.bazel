@@ -8,10 +8,16 @@ load(
     "non_hub_deps_test",
 )
 load(
-    ":symlink_srcs_defs_test.bzl",
+    ":no_lockfile_defs_test.bzl",
     "apm_tool",
-    "symlink_file",
+    "deps_without_lockfile_test",
+    "lockfile_in_srcs_without_attr_test",
+    "no_lockfile_action_inputs_test",
+)
+load(
+    ":symlink_srcs_defs_test.bzl",
     "unresolved_symlink_file",
+    "unresolved_symlink_in_srcs_test",
 )
 
 py_test(
@@ -102,11 +108,64 @@ apm_tool(
     testonly = True,
 )
 
-symlink_file(
-    name = "symlink_alias",
+apm_pack(
+    name = "no_lockfile_plugin",
     testonly = True,
-    out = "testdata/symlink_srcs/skills/quartz/alias.md",
-    target = "testdata/symlink_srcs/skills/quartz/SKILL.md",
+    srcs = ["testdata/no_lockfile/skills/polish/SKILL.md"],
+    manifest = "testdata/no_lockfile/apm.yml",
+)
+
+apm_pack(
+    name = "lockfile_in_srcs_without_attr",
+    testonly = True,
+    srcs = ["//apm:testdata/analysis/apm.lock.yaml"],
+    manifest = "//apm:testdata/analysis/apm.yml",
+    tags = ["manual"],
+)
+
+apm_pack(
+    name = "deps_without_lockfile",
+    testonly = True,
+    manifest = "//apm:testdata/analysis/apm.yml",
+    tags = ["manual"],
+    deps = [":matching_hub"],
+)
+
+no_lockfile_action_inputs_test(
+    name = "no_lockfile_action_inputs_test",
+    target_under_test = ":no_lockfile_plugin",
+)
+
+lockfile_in_srcs_without_attr_test(
+    name = "lockfile_in_srcs_without_attr_test",
+    target_under_test = ":lockfile_in_srcs_without_attr",
+)
+
+deps_without_lockfile_test(
+    name = "deps_without_lockfile_test",
+    target_under_test = ":deps_without_lockfile",
+)
+
+py_test(
+    name = "no_lockfile_test",
+    testonly = True,
+    srcs = ["no_lockfile_test.py"],
+    args = [
+        "$(rlocationpath :no_lockfile_plugin)",
+        "$(rlocationpath :apm_binary)",
+        "$(rlocationpath testdata/no_lockfile/apm.yml)",
+        "$(rlocationpath testdata/no_lockfile/skills/polish/SKILL.md)",
+    ],
+    data = [
+        "testdata/no_lockfile/apm.yml",
+        "testdata/no_lockfile/skills/polish/SKILL.md",
+        ":apm_binary",
+        ":no_lockfile_plugin",
+    ],
+    deps = [
+        "//apm/private:pack_lib",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 unresolved_symlink_file(
@@ -114,17 +173,6 @@ unresolved_symlink_file(
     testonly = True,
     out = "testdata/symlink_srcs/skills/quartz/unresolved.md",
     target_path = "SKILL.md",
-)
-
-apm_pack(
-    name = "symlink_plugin",
-    testonly = True,
-    srcs = [
-        "testdata/symlink_srcs/skills/quartz/SKILL.md",
-        ":symlink_alias",
-    ],
-    lockfile = "testdata/symlink_srcs/apm.lock.yaml",
-    manifest = "testdata/symlink_srcs/apm.yml",
 )
 
 apm_pack(
@@ -136,6 +184,12 @@ apm_pack(
     ],
     lockfile = "testdata/symlink_srcs/apm.lock.yaml",
     manifest = "testdata/symlink_srcs/apm.yml",
+    tags = ["manual"],
+)
+
+unresolved_symlink_in_srcs_test(
+    name = "unresolved_symlink_in_srcs_test",
+    target_under_test = ":unresolved_symlink_plugin",
 )
 
 py_test(
@@ -143,8 +197,6 @@ py_test(
     testonly = True,
     srcs = ["symlink_srcs_test.py"],
     args = [
-        "$(rlocationpath :symlink_plugin)",
-        "$(rlocationpath :unresolved_symlink_plugin)",
         "$(rlocationpath :apm_binary)",
         "$(rlocationpath testdata/symlink_srcs/apm.yml)",
         "$(rlocationpath testdata/symlink_srcs/apm.lock.yaml)",
@@ -155,8 +207,6 @@ py_test(
         "testdata/symlink_srcs/apm.yml",
         "testdata/symlink_srcs/skills/quartz/SKILL.md",
         ":apm_binary",
-        ":symlink_plugin",
-        ":unresolved_symlink_plugin",
     ],
     deps = [
         "//apm/private:pack_lib",

@@ -13,6 +13,8 @@ import tarfile
 import tempfile
 import zlib
 
+import ruamel.yaml
+
 from apm.private import stage_lock
 
 _GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
@@ -178,10 +180,19 @@ def _has_symlink_component(
     return False
 
 
+def _is_external_source(source: str) -> bool:
+    if pathlib.PureWindowsPath(source).drive:
+        return False
+    path = pathlib.PurePosixPath(source.replace("\\", "/"))
+    return not path.is_absolute() and path.parts[:1] == ("external",)
+
+
 def is_source_symlink(
     source: str, relative: str, execroot: pathlib.Path | None = None
 ) -> bool:
     """Return True when a staged source or any project-relative parent is a symlink."""
+    if _is_external_source(source):
+        return False
     candidate = _unwrap_sandbox_path(pathlib.Path(source), execroot)
     if candidate.is_symlink():
         if execroot is not None and _same_entry(candidate.parent, execroot):
@@ -190,29 +201,59 @@ def is_source_symlink(
     return _has_symlink_component(candidate, relative, execroot)
 
 
+def _reject_symlink_sources(
+    files: dict[str, str], execroot: pathlib.Path | None
+) -> None:
+    symlinks = [
+        relative
+        for relative, source in sorted(files.items())
+        if relative not in _RESERVED_PROJECT_FILES
+        and is_source_symlink(source, relative, execroot)
+    ]
+    if symlinks:
+        listed = ", ".join(symlinks)
+        raise ValueError(
+            f"apm_pack does not allow symlinked source files in srcs: {listed}. "
+            "Replace symlinks with regular files or remove them from srcs."
+        )
+
+
+def _has_declared_dependencies(manifest: object) -> bool:
+    if not isinstance(manifest, dict):
+        return False
+    for section_name in ("dependencies", "devDependencies"):
+        section = manifest.get(section_name)
+        if isinstance(section, dict) and any(entries for entries in section.values()):
+            return True
+    return False
+
+
+def _validate_unlocked_manifest(manifest_path: pathlib.Path) -> None:
+    yaml = ruamel.yaml.YAML(typ="safe", pure=True)
+    manifest = yaml.load(manifest_path)
+    if _has_declared_dependencies(manifest):
+        raise ValueError(
+            "apm_pack requires lockfile when apm.yml declares dependencies"
+        )
+
+
 def _stage_inputs(project: pathlib.Path, spec: dict) -> None:
-    if "files" in spec:
+    if "files" in spec and "dependencies" in spec:
         files = spec["files"]
-        dependencies = spec.get("dependencies", [])
+        dependencies = spec["dependencies"]
         execroot_value = spec.get("execroot")
     else:
         files = spec
         dependencies = []
         execroot_value = None
     execroot = pathlib.Path(execroot_value) if execroot_value else None
+    _reject_symlink_sources(files, execroot)
     for relative, source in files.items():
-        if relative not in _RESERVED_PROJECT_FILES and is_source_symlink(
-            source, relative, execroot
-        ):
-            print(
-                f"[!] Skipped symlinked source file {relative}: "
-                "apm_pack does not follow symlinks in srcs.",
-                file=sys.stderr,
-            )
-            continue
         destination = project / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(source, destination)
+    if "apm.lock.yaml" not in files:
+        _validate_unlocked_manifest(project / "apm.yml")
     if dependencies:
         stage_lock.stage_dependencies(project, dependencies)
 
@@ -290,7 +331,7 @@ def main(argv: list[str] | None = None) -> int:
         pathlib.Path, argv
     )
     spec = json.loads(input_manifest.read_text(encoding="utf-8"))
-    if "files" not in spec:
+    if "files" not in spec or "dependencies" not in spec:
         spec = {"files": spec, "dependencies": []}
     execroot = _detect_execroot(input_manifest)
     if execroot is not None:
