@@ -1,0 +1,6 @@
+name: pebble-notes
+version: 0.1.0
+description: A local plugin with no external dependencies.
+dependencies:
+  apm: []
+  mcp: []

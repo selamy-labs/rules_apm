@@ -8,6 +8,13 @@ load(
     "non_hub_deps_test",
 )
 load(
+    ":no_lockfile_defs_test.bzl",
+    "apm_tool",
+    "deps_without_lockfile_test",
+    "lockfile_in_srcs_without_attr_test",
+    "no_lockfile_action_inputs_test",
+)
+load(
     ":zip_archive_defs_test.bzl",
     "default_tar_gz_output_test",
     "zip_output_test",
@@ -94,6 +101,71 @@ py_test(
     name = "archive_digest_test",
     srcs = ["archive_digest_test.py"],
     deps = ["//apm/private:pack_lib"],
+)
+
+apm_tool(
+    name = "apm_binary",
+    testonly = True,
+)
+
+apm_pack(
+    name = "no_lockfile_plugin",
+    testonly = True,
+    srcs = ["testdata/no_lockfile/skills/polish/SKILL.md"],
+    manifest = "testdata/no_lockfile/apm.yml",
+)
+
+apm_pack(
+    name = "lockfile_in_srcs_without_attr",
+    testonly = True,
+    srcs = ["//apm:testdata/analysis/apm.lock.yaml"],
+    manifest = "//apm:testdata/analysis/apm.yml",
+    tags = ["manual"],
+)
+
+apm_pack(
+    name = "deps_without_lockfile",
+    testonly = True,
+    manifest = "//apm:testdata/analysis/apm.yml",
+    tags = ["manual"],
+    deps = [":matching_hub"],
+)
+
+no_lockfile_action_inputs_test(
+    name = "no_lockfile_action_inputs_test",
+    target_under_test = ":no_lockfile_plugin",
+)
+
+lockfile_in_srcs_without_attr_test(
+    name = "lockfile_in_srcs_without_attr_test",
+    target_under_test = ":lockfile_in_srcs_without_attr",
+)
+
+deps_without_lockfile_test(
+    name = "deps_without_lockfile_test",
+    target_under_test = ":deps_without_lockfile",
+)
+
+py_test(
+    name = "no_lockfile_test",
+    testonly = True,
+    srcs = ["no_lockfile_test.py"],
+    args = [
+        "$(rlocationpath :no_lockfile_plugin)",
+        "$(rlocationpath :apm_binary)",
+        "$(rlocationpath testdata/no_lockfile/apm.yml)",
+        "$(rlocationpath testdata/no_lockfile/skills/polish/SKILL.md)",
+    ],
+    data = [
+        "testdata/no_lockfile/apm.yml",
+        "testdata/no_lockfile/skills/polish/SKILL.md",
+        ":apm_binary",
+        ":no_lockfile_plugin",
+    ],
+    deps = [
+        "//apm/private:pack_lib",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 _ZIP_FIXTURE_SRCS = glob(["testdata/zip_archive/skills/**"])
