@@ -1,0 +1,10 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+
+py_test(
+    name = "workflow_trigger_test",
+    srcs = ["workflow_trigger_test.py"],
+    args = ["$(location //:.github/workflows/ci.yml)"],
+    data = ["//:.github/workflows/ci.yml"],
+    python_version = "3.12",
+    deps = ["@apm_lock_yaml//:yaml"],
+)
