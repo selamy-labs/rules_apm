@@ -41,11 +41,14 @@ Bazel Central Registry entries.
 archive entries by case-sensitive POSIX path components and wraps the GNU tar
 stream in RFC 1952/1951 stored DEFLATE blocks, avoiding platform- and
 runtime-specific zlib/zlib-ng compression differences (including Windows
-Python 3.14). The five-platform CI matrix packs the mixed-case fixture in
-`apm/testdata/` twice per runner and packs `examples/hello` on Python 3.10.12,
-3.12, and 3.14, asserting the same canonical SHA-256 digest on every machine
-and runtime. File line endings and executable permissions can affect what APM
-packs and therefore change the digest.
+Python 3.14) at the cost of uncompressed archive size. The five-platform CI
+matrix packs the mixed-case fixture in `apm/testdata/` twice per runner and
+packs `examples/hello` on Python 3.9.25, 3.10.11, 3.12, and 3.14, asserting the
+same canonical SHA-256 digest on every machine and runtime. Because switching
+to stored DEFLATE blocks changes archive bytes once in `0.2.0`, consumers who
+lock `plugin.tar.gz` SHA-256 checksums must update those values. File line
+endings and executable permissions can affect what APM packs and therefore
+change the digest.
 
 The release source archive that Bazel downloads has its own checksum. See
 [versioning and releases](../CONTRIBUTING.md#versioning-and-releases) for how

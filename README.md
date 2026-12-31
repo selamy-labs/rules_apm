@@ -13,6 +13,7 @@ access during packing, so an image build can use the bundle as an input.
 | --- | --- |
 | Bazel | 9.0.0 or later. CI uses the version in [`.bazelversion`](.bazelversion). |
 | APM | [1.0.2][apm-release], fetched and verified by Bazel. |
+| Python | 3.9 or later for `apm_pack` (tested on 3.9.25, 3.10.11, 3.12, and 3.14). |
 | Linux | x86-64 and Arm64 |
 | macOS | x86-64 and Arm64 |
 | Windows | x86-64 |
@@ -101,8 +102,10 @@ type is `@rules_apm//apm:toolchain_type`, and the module extension is
 selects and runs the tools.
 
 The same inputs produce identical bundle bytes on all supported platforms and
-across Python 3.10, 3.12, and 3.14 (including Windows Python 3.14), even with
-mixed-case skill paths.
+across Python 3.9 or later (tested on 3.9.25, 3.10.11, 3.12, and 3.14,
+including Windows Python 3.14), even with mixed-case skill paths.
+Upgrading to `0.2.0` changes `plugin.tar.gz` bytes once to stored-block gzip,
+so update any locked plugin archive SHA-256 checksums.
 
 File paths, line endings, and executable permissions can affect the bundle
 bytes. Plugin archive reproducibility is separate from the release source

@@ -1,9 +1,15 @@
 """Verify deterministic plugin archive digests across entry orders and Python runtimes."""
 
+from __future__ import annotations
+
+import ast
 import hashlib
 import io
 import itertools
+import json
+import os
 import pathlib
+import stat
 import sys
 import tarfile
 import tempfile
@@ -18,19 +24,30 @@ CANONICAL_MIXED_CASE_SHA256 = (
 
 
 def make_source_tar_gz(
-    destination: pathlib.Path, entries: list[tuple[str, bytes]]
+    destination: pathlib.Path,
+    entries: list[tuple[str, bytes]],
+    mode: int = 0o644,
 ) -> None:
     with tarfile.open(destination, "w:gz", format=tarfile.GNU_FORMAT) as archive:
         for name, data in entries:
             info = tarfile.TarInfo(name=name)
             info.size = len(data)
-            info.mode = 0o644
+            info.mode = mode
             info.mtime = 0
             info.uid = 0
             info.gid = 0
             info.uname = ""
             info.gname = ""
             archive.addfile(info, io.BytesIO(data))
+
+
+def make_typed_tar_gz(destination: pathlib.Path, name: str, member_type: bytes) -> None:
+    with tarfile.open(destination, "w:gz", format=tarfile.GNU_FORMAT) as archive:
+        info = tarfile.TarInfo(name=name)
+        info.type = member_type
+        if member_type in (tarfile.SYMTYPE, tarfile.LNKTYPE):
+            info.linkname = "plugin-0.1.0/plugin.json"
+        archive.addfile(info)
 
 
 def _read_stored_block(raw: bytes, pos: int) -> tuple[bool, bytes, int]:
@@ -81,22 +98,20 @@ class ArchiveDigestTest(unittest.TestCase):
         digests: set[str] = set()
 
         for ordered in itertools.permutations(files):
-            with (
-                self.subTest(order=[name for name, _ in ordered]),
-                tempfile.TemporaryDirectory() as temp_dir,
-            ):
-                root = pathlib.Path(temp_dir)
-                source = root / "source.tar.gz"
-                archive = root / "out.tar.gz"
-                make_source_tar_gz(source, list(ordered))
+            with self.subTest(order=[name for name, _ in ordered]):
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    root = pathlib.Path(temp_dir)
+                    source = root / "source.tar.gz"
+                    archive = root / "out.tar.gz"
+                    make_source_tar_gz(source, list(ordered))
 
-                pack.write_archive(source, archive, root / "unpacked")
-                raw = archive.read_bytes()
-                assert_stored_gzip_stream(raw)
+                    pack.write_archive(source, archive, root / "unpacked")
+                    raw = archive.read_bytes()
+                    assert_stored_gzip_stream(raw)
 
-                with tarfile.open(archive, "r:gz") as packed:
-                    self.assertEqual(packed.getnames(), expected_names)
-                digests.add(hashlib.sha256(raw).hexdigest())
+                    with tarfile.open(archive, "r:gz") as packed:
+                        self.assertEqual(packed.getnames(), expected_names)
+                    digests.add(hashlib.sha256(raw).hexdigest())
 
         self.assertEqual(digests, {CANONICAL_MIXED_CASE_SHA256})
 
@@ -115,6 +130,105 @@ class ArchiveDigestTest(unittest.TestCase):
 
                 self.assertEqual(assert_stored_gzip_stream(raw), payload)
                 self.assertEqual(zlib.decompress(raw, 16 + zlib.MAX_WBITS), payload)
+
+    def test_pack_source_parses_under_python_3_9_grammar(self):
+        source_path = pathlib.Path(pack.__file__)
+        source = source_path.read_text(encoding="utf-8")
+
+        tree = ast.parse(source, filename=str(source_path), feature_version=(3, 9))
+        call_names = {
+            node.func.attr
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        }
+
+        self.assertNotIn("extractall", call_names)
+
+    def test_write_archive_rejects_unsafe_member_paths(self):
+        unsafe_paths = (
+            "../escape.txt",
+            "/abs/path.txt",
+            "plugin-0.1.0/../../escape.txt",
+            "C:drive/file.txt",
+            "plugin-0.1.0\\evil.txt",
+        )
+        for unsafe_path in unsafe_paths:
+            with self.subTest(path=unsafe_path):
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    root = pathlib.Path(temp_dir)
+                    source = root / "source.tar.gz"
+                    make_source_tar_gz(source, [(unsafe_path, b"payload\n")])
+
+                    with self.assertRaises(ValueError):
+                        pack.write_archive(
+                            source, root / "out.tar.gz", root / "unpacked"
+                        )
+
+    def test_write_archive_rejects_non_regular_members(self):
+        for member_type in (tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.DIRTYPE):
+            with self.subTest(member_type=member_type):
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    root = pathlib.Path(temp_dir)
+                    source = root / "source.tar.gz"
+                    make_typed_tar_gz(source, "plugin-0.1.0/entry", member_type)
+
+                    with self.assertRaises(ValueError):
+                        pack.write_archive(
+                            source, root / "out.tar.gz", root / "unpacked"
+                        )
+
+    def test_write_archive_normalizes_extracted_file_modes_on_posix(self):
+        if os.name == "nt":
+            self.skipTest("POSIX file mode bits are not preserved on Windows")
+        cases = (
+            (0o644, 0o644),
+            (0o755, 0o755),
+            (0o777, 0o755),
+            (0o4755, 0o755),
+            (0o444, 0o644),
+        )
+        member_name = "plugin-0.1.0/skills/alpha/SKILL.md"
+        for input_mode, expected_mode in cases:
+            with self.subTest(input_mode=oct(input_mode)):
+                with tempfile.TemporaryDirectory() as temp_dir:
+                    root = pathlib.Path(temp_dir)
+                    source = root / "source.tar.gz"
+                    unpacked = root / "unpacked"
+                    make_source_tar_gz(
+                        source, [(member_name, b"alpha\n")], mode=input_mode
+                    )
+
+                    pack.write_archive(source, root / "out.tar.gz", unpacked)
+
+                    actual_mode = stat.S_IMODE((unpacked / member_name).stat().st_mode)
+                    self.assertEqual(actual_mode, expected_mode)
+
+    def test_write_directory_writes_lf_inventory(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = pathlib.Path(temp_dir)
+            bundle = root / "unpacked" / "plugin-0.1.0"
+            (bundle / "skills" / "alpha").mkdir(parents=True)
+            (bundle / "skills" / "alpha" / "SKILL.md").write_bytes(b"alpha\n")
+            (bundle / "mcp.json").write_bytes(b"{}\n")
+            inventory = root / "plugin.primitives.json"
+
+            pack.write_directory(root / "plugin.plugin", inventory, root / "unpacked")
+            raw = inventory.read_bytes()
+
+            self.assertEqual(
+                (raw.endswith(b"\n"), b"\r\n" in raw, json.loads(raw.decode("utf-8"))),
+                (
+                    True,
+                    False,
+                    {
+                        "schema_version": 1,
+                        "parts": [
+                            {"kind": "mcp", "path": "mcp.json"},
+                            {"kind": "skill", "path": "skills/alpha/SKILL.md"},
+                        ],
+                    },
+                ),
+            )
 
 
 def main() -> int:

@@ -1,5 +1,7 @@
 """Stage declared inputs and package the pinned APM CLI's output."""
 
+from __future__ import annotations
+
 import json
 import os
 import pathlib
@@ -36,20 +38,55 @@ def write_stored_gzip(source_tar: pathlib.Path, archive: pathlib.Path) -> None:
         raw.write(struct.pack("<II", crc & 0xFFFFFFFF, size))
 
 
+def _safe_member_path(name: str, destination: pathlib.Path) -> pathlib.Path:
+    if "\\" in name or pathlib.PureWindowsPath(name).drive:
+        raise ValueError(f"Unsafe archive entry path: {name}")
+    parts = pathlib.PurePosixPath(name).parts
+    if not parts or parts[0] == "/" or ".." in parts:
+        raise ValueError(f"Unsafe archive entry path: {name}")
+    target = (destination / pathlib.PurePosixPath(*parts)).resolve()
+    if target == destination or not target.is_relative_to(destination):
+        raise ValueError(f"Archive entry escapes destination: {name}")
+    return target
+
+
+def _extract_member(
+    packed: tarfile.TarFile, member: tarfile.TarInfo, destination: pathlib.Path
+) -> pathlib.Path:
+    if not member.isfile():
+        raise ValueError(f"Unsupported archive entry: {member.name}")
+    target = _safe_member_path(member.name, destination)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    stream = packed.extractfile(member)
+    if stream is None:
+        raise ValueError(f"Missing content for archive entry: {member.name}")
+    with stream, target.open("wb") as handle:
+        shutil.copyfileobj(stream, handle)
+    mode = (member.mode & 0o755) | 0o600
+    if not mode & 0o100:
+        mode &= ~0o111
+    os.chmod(target, mode)
+    return target
+
+
 def write_archive(
     source: pathlib.Path, archive: pathlib.Path, unpacked: pathlib.Path
 ) -> None:
+    unpacked.mkdir(parents=True, exist_ok=True)
+    destination = unpacked.resolve()
     with tarfile.open(source, "r:gz") as packed:
-        packed.extractall(unpacked, filter="data")
         # APM v1.0.2 emits only regular files in native path order.
         members = sorted(
             packed.getmembers(), key=lambda member: pathlib.PurePosixPath(member.name)
         )
+        extracted = [
+            (member, _extract_member(packed, member, destination)) for member in members
+        ]
 
     ordered_tar = unpacked.with_suffix(".tar")
     with tarfile.open(ordered_tar, mode="w", format=tarfile.GNU_FORMAT) as ordered:
-        for member in members:
-            with (unpacked / member.name).open("rb") as content:
+        for member, content_path in extracted:
+            with content_path.open("rb") as content:
                 ordered.addfile(member, content)
     write_stored_gzip(ordered_tar, archive)
 
@@ -68,11 +105,8 @@ def write_directory(
     if (bundle / "mcp.json").is_file():
         parts.append({"kind": "mcp", "path": "mcp.json"})
     parts.sort(key=lambda part: part["path"])
-    inventory.write_text(
-        json.dumps({"schema_version": 1, "parts": parts}) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
+    with inventory.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps({"schema_version": 1, "parts": parts}) + "\n")
 
 
 def pack(

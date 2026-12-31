@@ -1,5 +1,7 @@
 """Check the bundle built by the hello example as an external module."""
 
+from __future__ import annotations
+
 import hashlib
 import pathlib
 import sys
