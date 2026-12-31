@@ -13,6 +13,8 @@ import tarfile
 import tempfile
 import zlib
 
+import ruamel.yaml
+
 from apm.private import stage_lock
 
 _GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
@@ -111,6 +113,25 @@ def write_directory(
         handle.write(json.dumps({"schema_version": 1, "parts": parts}) + "\n")
 
 
+def _has_declared_dependencies(manifest: object) -> bool:
+    if not isinstance(manifest, dict):
+        return False
+    for section_name in ("dependencies", "devDependencies"):
+        section = manifest.get(section_name)
+        if isinstance(section, dict) and any(entries for entries in section.values()):
+            return True
+    return False
+
+
+def _validate_unlocked_manifest(manifest_path: pathlib.Path) -> None:
+    yaml = ruamel.yaml.YAML(typ="safe", pure=True)
+    manifest = yaml.load(manifest_path)
+    if _has_declared_dependencies(manifest):
+        raise ValueError(
+            "apm_pack requires lockfile when apm.yml declares dependencies"
+        )
+
+
 def _stage_inputs(project: pathlib.Path, spec: dict) -> None:
     if "files" in spec and "dependencies" in spec:
         files = spec["files"]
@@ -122,6 +143,8 @@ def _stage_inputs(project: pathlib.Path, spec: dict) -> None:
         destination = project / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(source, destination)
+    if "apm.lock.yaml" not in files:
+        _validate_unlocked_manifest(project / "apm.yml")
     if dependencies:
         stage_lock.stage_dependencies(project, dependencies)
 
