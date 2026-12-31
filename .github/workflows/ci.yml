@@ -37,6 +37,7 @@ jobs:
           export PATH="$RUNNER_TEMP:$PATH"
           python3 tools/release/check_tag_test.py
           python3 tools/release/build_assets_test.py
+          python3 tests/release/broken_archive_test.py
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             tools/release/check-tag.sh "$GITHUB_REF_NAME"
           fi
