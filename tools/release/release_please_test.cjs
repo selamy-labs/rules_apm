@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -194,9 +194,10 @@ function testAssets() {
   }
 }
 
+const publishJob = load(read(".github/workflows/release.yml")).jobs.publish;
+
 function publishStep(name) {
-  const workflow = load(read(".github/workflows/release.yml"));
-  return workflow.jobs.publish.steps.find((step) => step.name === name).run;
+  return publishJob.steps.find((step) => step.name === name).run;
 }
 
 function testVersionDirection() {
@@ -245,9 +246,87 @@ function testVersionDirection() {
   });
 }
 
+function publishedReleaseFixture(t, merged, sha, version) {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "rules-apm-publish-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const published = {
+    number: merged.number,
+    merged_at: "2026-01-01",
+    base: { ref: "main" },
+    merge_commit_sha: sha,
+    labels: merged.labels.map((name) => ({ name })),
+  };
+  const env = {
+    PATH: process.env.PATH,
+    GITHUB_SHA: sha,
+    GITHUB_WORKSPACE: cwd,
+    GITHUB_REPOSITORY: "example/project",
+    RELEASE_TAG: `v${version}`,
+    REF_TYPE: "branch",
+    ISSUES_PERMISSION: publishJob.permissions.issues ?? "none",
+    PR_FIXTURE: JSON.stringify([
+      published,
+      { ...published, number: 13, merge_commit_sha: "b".repeat(40) },
+    ]),
+  };
+  fs.writeFileSync(path.join(cwd, "pending"), "");
+
+  const github = String.raw`
+    git() {
+      case "$*" in
+        "-C $GITHUB_WORKSPACE ls-remote --sort=refname origin refs/tags/$RELEASE_TAG refs/tags/$RELEASE_TAG^{}")
+          printf '%s\trefs/tags/%s\n' "$GITHUB_SHA" "$RELEASE_TAG" ;;
+        *) return 1 ;;
+      esac
+    }
+    gh() {
+      case "$*" in
+        "release view $RELEASE_TAG --repo example/project --json isDraft --jq .isDraft")
+          printf 'false\n' ;;
+        "api --paginate repos/example/project/commits/$GITHUB_SHA/pulls")
+          printf '%s\n' "$PR_FIXTURE" ;;
+        "api --paginate repos/example/project/labels?per_page=100")
+          if [[ -f repo-label ]]; then
+            cat repo-label
+          else
+            printf '[]\n'
+          fi ;;
+        "label create autorelease: tagged --repo example/project --color 0e8a16")
+          [[ "$ISSUES_PERMISSION" == write && ! -e repo-label ]] || return 1
+          printf '%s\n' '[{"name":"autorelease: tagged"}]' > repo-label ;;
+        "api --method POST repos/example/project/issues/12/labels -f labels[]=autorelease: tagged")
+          [[ -f repo-label ]] || return 1
+          touch tagged
+          printf '%s\n' '[{"name":"autorelease: tagged"},{"name":"autorelease: pending"}]' ;;
+        "api --method DELETE repos/example/project/issues/12/labels/autorelease%3A%20pending")
+          [[ -f tagged ]] || return 1
+          [[ "$STOP_BEFORE_DELETE" != true ]] || return 75
+          rm pending ;;
+        *) return 1 ;;
+      esac
+    }
+  `;
+  const run = (name, stop = false) => {
+    const result = spawnSync(
+      "bash",
+      ["-eo", "pipefail", "-c", github + publishStep(name)],
+      { cwd, env: { ...env, STOP_BEFORE_DELETE: String(stop) } },
+    );
+    if (result.error) throw result.error;
+    return result.status;
+  };
+  const exists = (file) => fs.existsSync(path.join(cwd, file));
+  const labels = () => [
+    ...(exists("pending") ? ["autorelease: pending"] : []),
+    ...(exists("tagged") ? ["autorelease: tagged"] : []),
+  ];
+
+  return { run, labels, exists };
+}
+
 function testNextRelease() {
-  for (const markPublished of [false, true]) {
-    test(`next release proposal after publication with label repair=${markPublished}`, async () => {
+  for (const scenario of ["pending", "missing label", "interrupted"]) {
+    test(`next release proposal after publication with ${scenario}`, async (t) => {
       const current = "0.1.0";
       const [previous] = await propose(current, [
         commit("fix: repair the bundle"),
@@ -273,65 +352,56 @@ function testNextRelease() {
         },
       );
 
-      if (markPublished) {
-        const repair = publishStep(
-          "Mark the published release pull request as tagged",
-        );
-        const published = {
-          number: merged.number,
-          merged_at: "2026-01-01",
-          base: { ref: "main" },
-          merge_commit_sha: sha,
-          labels: merged.labels.map((name) => ({ name })),
+      const fixture =
+        scenario === "pending"
+          ? undefined
+          : publishedReleaseFixture(t, merged, sha, previous.version);
+      const repair = "Mark the published release pull request as tagged";
+      const markRelease = async () => {
+        const status = fixture.run(repair);
+        merged.labels = fixture.labels();
+        return {
+          status,
+          labels: merged.labels,
+          proposals: (await manifest.createPullRequests()).map(
+            (pull) => pull.title,
+          ),
         };
-        const pulls = JSON.stringify([
-          published,
-          { ...published, number: 13, merge_commit_sha: "b".repeat(40) },
-        ]);
-        const changes = execFileSync(
-          "bash",
-          [
-            "-eo",
-            "pipefail",
-            "-c",
-            `
-          gh() {
-            case "$*" in
-              "api --paginate repos/example/project/commits/$GITHUB_SHA/pulls")
-                printf '%s\\n' "$PR_FIXTURE" ;;
-              "api --method POST repos/example/project/issues/12/labels -f labels[]=autorelease: tagged")
-                printf 'tagged\\n' >&3
-                printf '%s\\n' '[{"name":"autorelease: tagged"},{"name":"autorelease: pending"}]' ;;
-              "api --method DELETE repos/example/project/issues/12/labels/autorelease%3A%20pending")
-                printf 'pending removed\\n' >&3 ;;
-              *) return 1 ;;
-            esac
-          }
-          exec 3>&1
-          ${repair}
-        `,
-          ],
+      };
+      const expected = {
+        status: 0,
+        labels: ["autorelease: tagged"],
+        proposals: ["chore(main): release 0.1.2"],
+      };
+
+      if (scenario === "pending") {
+        const pulls = await manifest.createPullRequests();
+
+        assert.deepEqual(pulls, []);
+      } else if (scenario === "missing label") {
+        const existed = fixture.exists("repo-label");
+        const outcome = await markRelease();
+
+        assert.deepEqual(
+          { existed, outcome },
+          { existed: false, outcome: expected },
+        );
+      } else {
+        const stopped = fixture.run(repair, true);
+        const interim = fixture.labels();
+        const published = fixture.run("Publish GitHub release");
+        const outcome = await markRelease();
+
+        assert.deepEqual(
+          { stopped, interim, published, outcome },
           {
-            encoding: "utf8",
-            env: {
-              ...process.env,
-              GITHUB_SHA: sha,
-              GITHUB_REPOSITORY: "example/project",
-              PR_FIXTURE: pulls,
-            },
+            stopped: 75,
+            interim: ["autorelease: pending", "autorelease: tagged"],
+            published: 0,
+            outcome: expected,
           },
         );
-        merged.labels =
-          changes === "tagged\npending removed\n"
-            ? ["autorelease: tagged"]
-            : merged.labels;
       }
-      const pulls = await manifest.createPullRequests();
-
-      assert.deepEqual(
-        pulls.map((pull) => pull.title),
-        markPublished ? ["chore(main): release 0.1.2"] : [],
-      );
     });
   }
 }

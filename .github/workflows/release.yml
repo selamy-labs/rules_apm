@@ -13,6 +13,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      issues: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -90,6 +91,16 @@ jobs:
             jq -r --arg sha "$GITHUB_SHA" '.[] |
               select(.merged_at and .base.ref == "main" and .merge_commit_sha == $sha) |
               select(any(.labels[]; .name == "autorelease: pending")) | .number')
+          if [[ -z "$pulls" ]]; then
+            exit 0
+          fi
+
+          tagged=$(gh api --paginate "repos/$GITHUB_REPOSITORY/labels?per_page=100" |
+            jq -sr 'any(.[][]; .name == "autorelease: tagged")')
+          if [[ "$tagged" == false ]]; then
+            gh label create 'autorelease: tagged' --repo "$GITHUB_REPOSITORY" --color 0e8a16
+          fi
+
           for number in $pulls; do
             labels="repos/$GITHUB_REPOSITORY/issues/$number/labels"
             gh api --method POST "$labels" -f 'labels[]=autorelease: tagged' |
