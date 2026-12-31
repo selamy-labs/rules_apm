@@ -1,10 +1,14 @@
 """Check the bundle built by the hello example as an external module."""
 
+import hashlib
+import pathlib
 import sys
 import tarfile
 import unittest
 
 from python.runfiles import runfiles
+
+FIXTURE_SHA256 = "71e1eeb4359fc25b926ec4c0a475e8d99848468d7a19acd50cf2bb965c0a2195"
 
 
 class PackTest(unittest.TestCase):
@@ -28,6 +32,19 @@ class PackTest(unittest.TestCase):
             entries = sorted(member.name for member in archive if member.isfile())
 
         self.assertEqual(entries, expected)
+
+    def test_plugin_archive_matches_canonical_digest(self):
+        path = pathlib.Path(runfiles.Create().Rlocation(self.archive))
+
+        with tarfile.open(path, "r:gz") as archive:
+            entries = archive.getnames()
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        print(f"{path.name} SHA-256 {digest}, entries {entries}", flush=True)
+
+        self.assertEqual(
+            (entries, digest),
+            (sorted(entries, key=pathlib.PurePosixPath), FIXTURE_SHA256),
+        )
 
 
 def main(argv: list[str] | None = None) -> int:

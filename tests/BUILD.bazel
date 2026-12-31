@@ -1,0 +1,7 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+
+py_test(
+    name = "archive_digest_test",
+    srcs = ["archive_digest_test.py"],
+    deps = ["//apm/private:pack_lib"],
+)

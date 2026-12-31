@@ -100,11 +100,13 @@ type is `@rules_apm//apm:toolchain_type`, and the module extension is
 [toolchain design](docs/design.md#toolchain-design) explains how Bazel
 selects and runs the tools.
 
-With the pinned Python 3.12 toolchain, the same inputs produce identical
-bundle bytes on all supported platforms.
+The same inputs produce identical bundle bytes on all supported platforms and
+across Python 3.10, 3.12, and 3.14 (including Windows Python 3.14), even with
+mixed-case skill paths.
 
 File paths, line endings, and executable permissions can affect the bundle
-bytes. See [archive reproducibility](docs/design.md#archive-reproducibility).
+bytes. Plugin archive reproducibility is separate from the release source
+archive checksum; see [archive reproducibility](docs/design.md#archive-reproducibility).
 
 ## Versioning
 

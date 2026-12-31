@@ -9,7 +9,7 @@ import unittest
 
 from python.runfiles import runfiles
 
-FIXTURE_SHA256 = "85ca8f29168d27312d40dc4861135f8f2f1ba431ec040c3a81b109b7c6395d98"
+FIXTURE_SHA256 = "71e1eeb4359fc25b926ec4c0a475e8d99848468d7a19acd50cf2bb965c0a2195"
 
 
 def known_part_paths_v1(inventory):
@@ -118,8 +118,7 @@ class PackTest(unittest.TestCase):
 
                 with tarfile.open(path, "r:gz") as archive:
                     entries = archive.getnames()
-                with path.open("rb") as compressed:
-                    digest = hashlib.file_digest(compressed, "sha256").hexdigest()
+                digest = hashlib.sha256(path.read_bytes()).hexdigest()
                 print(f"{path.name} SHA-256 {digest}, entries {entries}", flush=True)
 
                 self.assertEqual(

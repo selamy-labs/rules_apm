@@ -1,14 +1,39 @@
 """Stage declared inputs and package the pinned APM CLI's output."""
 
-import gzip
 import json
 import os
 import pathlib
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
+import zlib
+
+_GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
+_MAX_STORED_BLOCK = 65535
+
+
+def write_stored_gzip(source_tar: pathlib.Path, archive: pathlib.Path) -> None:
+    """Wrap a tar file in RFC 1952/1951 stored DEFLATE blocks."""
+    crc = 0
+    size = 0
+    with source_tar.open("rb") as plain, archive.open("wb") as raw:
+        raw.write(_GZIP_HEADER)
+        chunk = plain.read(_MAX_STORED_BLOCK)
+        while True:
+            next_chunk = plain.read(_MAX_STORED_BLOCK)
+            final = int(not next_chunk)
+            length = len(chunk)
+            crc = zlib.crc32(chunk, crc)
+            size = (size + length) & 0xFFFFFFFF
+            raw.write(struct.pack("<BHH", final, length, length ^ 0xFFFF))
+            raw.write(chunk)
+            if not next_chunk:
+                break
+            chunk = next_chunk
+        raw.write(struct.pack("<II", crc & 0xFFFFFFFF, size))
 
 
 def write_archive(
@@ -21,16 +46,12 @@ def write_archive(
             packed.getmembers(), key=lambda member: pathlib.PurePosixPath(member.name)
         )
 
-    with (
-        archive.open("wb") as raw,
-        gzip.GzipFile(fileobj=raw, mode="wb", filename="", mtime=0) as compressed,
-        tarfile.open(
-            fileobj=compressed, mode="w", format=tarfile.GNU_FORMAT
-        ) as ordered,
-    ):
+    ordered_tar = unpacked.with_suffix(".tar")
+    with tarfile.open(ordered_tar, mode="w", format=tarfile.GNU_FORMAT) as ordered:
         for member in members:
             with (unpacked / member.name).open("rb") as content:
                 ordered.addfile(member, content)
+    write_stored_gzip(ordered_tar, archive)
 
 
 def write_directory(

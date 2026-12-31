@@ -19,9 +19,11 @@ toolchain type is `@rules_apm//apm:toolchain_type`, and the public module
 extension is `use_extension("@rules_apm//:extensions.bzl", "apm")`. See the
 [API reference](api.md) for the repositories the extension creates.
 
-Bazel fetches the pinned APM CLI and selects a pinned Python 3.12 toolchain
-through `rules_python`. The packing program uses its own Python 3.12 so it
-produces the same archive bytes from the same inputs on every supported machine.
+Bazel fetches the pinned APM CLI and runs the packing program with the
+selected Python toolchain. Because the wrapper writes RFC 1952/1951 stored
+DEFLATE blocks over a case-sensitively sorted GNU tar stream, it produces the
+same archive bytes from the same inputs on every supported machine and Python
+version.
 The Python standard library handles temporary workspaces, subprocesses, and
 tar extraction across the supported platforms.
 The packing action stages only declared files, uses an isolated APM home,
@@ -36,11 +38,14 @@ Bazel Central Registry entries.
 ## Archive reproducibility
 
 `apm_pack` preserves APM's file paths, bytes, and tar metadata. It orders
-archive entries by case-sensitive POSIX path components on every supported
-platform. The five-platform CI matrix packs the mixed-case fixture in
-`apm/testdata/` twice per runner and checks that both archives match the same
-SHA-256 digest. File line endings and executable permissions can affect what
-APM packs and therefore change the digest.
+archive entries by case-sensitive POSIX path components and wraps the GNU tar
+stream in RFC 1952/1951 stored DEFLATE blocks, avoiding platform- and
+runtime-specific zlib/zlib-ng compression differences (including Windows
+Python 3.14). The five-platform CI matrix packs the mixed-case fixture in
+`apm/testdata/` twice per runner and packs `examples/hello` on Python 3.10.12,
+3.12, and 3.14, asserting the same canonical SHA-256 digest on every machine
+and runtime. File line endings and executable permissions can affect what APM
+packs and therefore change the digest.
 
 The release source archive that Bazel downloads has its own checksum. See
 [versioning and releases](../CONTRIBUTING.md#versioning-and-releases) for how
