@@ -15,6 +15,11 @@ load(
     "no_lockfile_action_inputs_test",
 )
 load(
+    ":symlink_srcs_defs_test.bzl",
+    "unresolved_symlink_file",
+    "unresolved_symlink_in_srcs_test",
+)
+load(
     ":zip_archive_defs_test.bzl",
     "default_tar_gz_output_test",
     "zip_output_test",
@@ -161,6 +166,65 @@ py_test(
         "testdata/no_lockfile/skills/polish/SKILL.md",
         ":apm_binary",
         ":no_lockfile_plugin",
+    ],
+    deps = [
+        "//apm/private:pack_lib",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+unresolved_symlink_file(
+    name = "unresolved_symlink_alias",
+    testonly = True,
+    out = "testdata/symlink_srcs/skills/quartz/unresolved.md",
+    target_path = "SKILL.md",
+)
+
+[
+    apm_pack(
+        name = "unresolved_symlink_plugin_" + archive_format,
+        testonly = True,
+        srcs = [
+            "testdata/symlink_srcs/skills/quartz/SKILL.md",
+            ":unresolved_symlink_alias",
+        ],
+        archive_format = archive_format,
+        lockfile = "testdata/symlink_srcs/apm.lock.yaml",
+        manifest = "testdata/symlink_srcs/apm.yml",
+        tags = ["manual"],
+    )
+    for archive_format in [
+        "tar.gz",
+        "zip",
+    ]
+]
+
+[
+    unresolved_symlink_in_srcs_test(
+        name = "unresolved_symlink_in_srcs_%s_test" % archive_format,
+        target_under_test = ":unresolved_symlink_plugin_" + archive_format,
+    )
+    for archive_format in [
+        "tar.gz",
+        "zip",
+    ]
+]
+
+py_test(
+    name = "symlink_srcs_test",
+    testonly = True,
+    srcs = ["symlink_srcs_test.py"],
+    args = [
+        "$(rlocationpath :apm_binary)",
+        "$(rlocationpath testdata/symlink_srcs/apm.yml)",
+        "$(rlocationpath testdata/symlink_srcs/apm.lock.yaml)",
+        "$(rlocationpath testdata/symlink_srcs/skills/quartz/SKILL.md)",
+    ],
+    data = [
+        "testdata/symlink_srcs/apm.lock.yaml",
+        "testdata/symlink_srcs/apm.yml",
+        "testdata/symlink_srcs/skills/quartz/SKILL.md",
+        ":apm_binary",
     ],
     deps = [
         "//apm/private:pack_lib",

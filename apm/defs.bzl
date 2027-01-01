@@ -60,6 +60,8 @@ def _project_inputs(manifest, lockfile, sources):
             fail("srcs must be under the manifest directory: {}".format(source.short_path))
         if source.is_directory or relative in files or relative == "apm.lock.yaml":
             fail("srcs must contain distinct files other than the manifest and lockfile: {}".format(relative))
+        if source.is_symlink:
+            fail("srcs must not contain symlinks: {}. Replace symlinks with regular files or remove them from srcs.".format(relative))
         files[relative] = source.path
     return files
 
@@ -169,8 +171,11 @@ runs APM without a lockfile. When the manifest declares dependencies (or `deps`
 is set), `lockfile` is required; omitting it fails the build. Declare all local
 plugin files and any deployed files referenced by the lockfile in `srcs`, or
 pass the verified hub target from `apm.from_lock` in `deps` to stage an offline
-deployment view from a resolution-only lock. APM pack uses those files directly
-with marketplace output disabled.
+deployment view from a resolution-only lock. Symlinked files in `srcs` fail the
+build because `apm pack` skips symlinks; replace a symlink with a regular file
+or remove it from `srcs` to build the bundle. Sources under `external/` are not
+checked because Bazel repository rules may materialize regular files as
+symlinks. APM pack uses those files directly with marketplace output disabled.
 """,
     attrs = {
         "archive_format": attr.string(
@@ -191,7 +196,7 @@ with marketplace output disabled.
             allow_single_file = [".yaml", ".yml"],
         ),
         "srcs": attr.label_list(
-            doc = "Plugin sources and deployed dependency files, relative to the manifest directory.",
+            doc = "Plugin sources and deployed dependency files, relative to the manifest directory. Symlinks in `srcs` fail the build (except sources under `external/`).",
             allow_files = True,
         ),
     },

@@ -21,6 +21,7 @@ from apm.private import stage_lock
 
 _GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
 _MAX_STORED_BLOCK = 65535
+_RESERVED_PROJECT_FILES = frozenset({"apm.yml", "apm.lock.yaml"})
 _ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
 
 
@@ -147,6 +148,110 @@ def write_directory(
         handle.write(json.dumps({"schema_version": 1, "parts": parts}) + "\n")
 
 
+def _readlink_path(path: pathlib.Path) -> pathlib.Path:
+    target = os.readlink(path)
+    if os.name == "nt" and target.startswith("\\\\?\\"):
+        target = target[4:]
+    return pathlib.Path(target)
+
+
+def _same_entry(first: pathlib.Path, second: pathlib.Path) -> bool:
+    try:
+        return os.path.samestat(os.lstat(first), os.lstat(second))
+    except OSError:
+        return os.path.normcase(os.path.normpath(str(first))) == os.path.normcase(
+            os.path.normpath(str(second))
+        )
+
+
+def _detect_execroot(input_manifest: pathlib.Path) -> pathlib.Path | None:
+    if input_manifest.is_symlink():
+        raw_target = _readlink_path(input_manifest)
+        rel_parts = input_manifest.parts
+        if len(raw_target.parts) > len(rel_parts) and [
+            os.path.normcase(part) for part in raw_target.parts[-len(rel_parts) :]
+        ] == [os.path.normcase(part) for part in rel_parts]:
+            return pathlib.Path(*raw_target.parts[: -len(rel_parts)])
+    if not input_manifest.is_absolute() and input_manifest.parts[:1] == ("bazel-out",):
+        return pathlib.Path.cwd()
+    return None
+
+
+def _unwrap_sandbox_path(
+    source: pathlib.Path, execroot: pathlib.Path | None
+) -> pathlib.Path:
+    if execroot is None or not source.is_symlink():
+        return source
+    target = _readlink_path(source)
+    if _same_entry(target, execroot / source):
+        return target
+    return source
+
+
+def _has_symlink_component(
+    candidate: pathlib.Path, relative: str, execroot: pathlib.Path | None
+) -> bool:
+    rel_parts = pathlib.PurePosixPath(relative).parts
+    if (
+        len(rel_parts) <= 1
+        or len(candidate.parts) < len(rel_parts)
+        or [os.path.normcase(part) for part in candidate.parts[-len(rel_parts) :]]
+        != [os.path.normcase(part) for part in rel_parts]
+    ):
+        return False
+    prefix = candidate.parts[: -len(rel_parts)]
+    current = pathlib.Path(*prefix) if prefix else pathlib.Path(".")
+    for part in rel_parts:
+        current = current / part
+        if (
+            execroot is not None
+            and _same_entry(current.parent, execroot)
+            and current.is_symlink()
+        ):
+            current = current.parent / _readlink_path(current)
+        if current.is_symlink():
+            return True
+    return False
+
+
+def _is_external_source(source: str) -> bool:
+    if pathlib.PureWindowsPath(source).drive:
+        return False
+    path = pathlib.PurePosixPath(source.replace("\\", "/"))
+    return not path.is_absolute() and path.parts[:1] == ("external",)
+
+
+def is_source_symlink(
+    source: str, relative: str, execroot: pathlib.Path | None = None
+) -> bool:
+    """Return True when a staged source or any project-relative parent is a symlink."""
+    if _is_external_source(source):
+        return False
+    candidate = _unwrap_sandbox_path(pathlib.Path(source), execroot)
+    if candidate.is_symlink():
+        if execroot is not None and _same_entry(candidate.parent, execroot):
+            return (candidate.parent / _readlink_path(candidate)).is_symlink()
+        return True
+    return _has_symlink_component(candidate, relative, execroot)
+
+
+def _reject_symlink_sources(
+    files: dict[str, str], execroot: pathlib.Path | None
+) -> None:
+    symlinks = [
+        relative
+        for relative, source in sorted(files.items())
+        if relative not in _RESERVED_PROJECT_FILES
+        and is_source_symlink(source, relative, execroot)
+    ]
+    if symlinks:
+        listed = ", ".join(symlinks)
+        raise ValueError(
+            f"apm_pack does not allow symlinked source files in srcs: {listed}. "
+            "Replace symlinks with regular files or remove them from srcs."
+        )
+
+
 def _has_declared_dependencies(manifest: object) -> bool:
     if not isinstance(manifest, dict):
         return False
@@ -170,9 +275,13 @@ def _stage_inputs(project: pathlib.Path, spec: dict) -> None:
     if "files" in spec:
         files = spec["files"]
         dependencies = spec.get("dependencies", [])
+        execroot_value = spec.get("execroot")
     else:
         files = spec
         dependencies = []
+        execroot_value = None
+    execroot = pathlib.Path(execroot_value) if execroot_value else None
+    _reject_symlink_sources(files, execroot)
     for relative, source in files.items():
         destination = project / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -258,9 +367,15 @@ def main(argv: list[str] | None = None) -> int:
     executable_path, input_manifest, archive_path, directory_path, inventory_path = map(
         pathlib.Path, argv
     )
+    spec = json.loads(input_manifest.read_text(encoding="utf-8"))
+    if "files" not in spec or "dependencies" not in spec:
+        spec = {"files": spec, "dependencies": []}
+    execroot = _detect_execroot(input_manifest)
+    if execroot is not None:
+        spec["execroot"] = str(execroot)
     pack(
         executable_path,
-        json.loads(input_manifest.read_text(encoding="utf-8")),
+        spec,
         archive_path,
         directory_path,
         inventory_path,

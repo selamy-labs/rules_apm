@@ -144,7 +144,7 @@ class NoLockfilePackTest(unittest.TestCase):
     def test_empty_dependency_manifests_pack_without_lockfile(self):
         env = runfiles.Create()
         executable = pathlib.Path(env.Rlocation(self.paths.executable)).absolute()
-        skill = pathlib.Path(env.Rlocation(self.paths.skill))
+        skill_bytes = pathlib.Path(env.Rlocation(self.paths.skill)).read_bytes()
         cases = (
             (
                 "empty lists",
@@ -166,6 +166,8 @@ class NoLockfilePackTest(unittest.TestCase):
                 root = pathlib.Path(temp_dir)
                 manifest = root / "apm.yml"
                 manifest.write_text(manifest_text, encoding="utf-8")
+                skill = root / "SKILL.md"
+                skill.write_bytes(skill_bytes)
                 archive = root / "out.tar.gz"
 
                 pack.pack(
