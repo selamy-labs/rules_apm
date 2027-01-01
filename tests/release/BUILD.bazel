@@ -1,0 +1,18 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+
+py_test(
+    name = "bcr_templates_test",
+    srcs = ["bcr_templates_test.py"],
+    args = [
+        "$(location //:.bcr/presubmit.yml)",
+        "$(location //:.bcr/metadata.template.json)",
+        "$(location //:.bcr/source.template.json)",
+    ],
+    data = [
+        "//:.bcr/metadata.template.json",
+        "//:.bcr/presubmit.yml",
+        "//:.bcr/source.template.json",
+    ],
+    python_version = "3.12",
+    deps = ["@apm_lock_yaml//:yaml"],
+)

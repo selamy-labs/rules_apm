@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - name: Check YAML formatting
         if: matrix.os == 'ubuntu-24.04'
-        run: npx --yes prettier@3.8.1 --check ".github/workflows/*.yml" "{apm,examples}/**/*.{yml,yaml}"
+        run: npx --yes prettier@3.8.1 --check ".bcr/*.yml" ".github/workflows/*.yml" "{apm,examples}/**/*.{yml,yaml}"
       - name: Test release assets and validate tags
         if: matrix.os == 'ubuntu-24.04'
         run: |
