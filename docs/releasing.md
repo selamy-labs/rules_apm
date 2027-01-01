@@ -19,8 +19,12 @@ archive also allows it to cover the README inside the archive.
 
 The owner should configure these settings through the repository's
 governance work in [#12](https://github.com/selamy-labs/rules_apm/issues/12).
-Follow this order. Actions must be allowed to create pull requests before
-`RELEASE_PLEASE_ENABLED` is set, or the proposal job fails.
+Steps 1 and 2 are required for every release path. Steps 3 and 4 apply only
+when organization or enterprise policy allows GitHub Actions to create pull
+requests; Actions must be allowed to create pull requests before
+`RELEASE_PLEASE_ENABLED` is set, or the proposal job fails. When policy
+forbids Actions from creating pull requests, leave `RELEASE_PLEASE_ENABLED`
+unset and use [Running Release Please outside Actions](#running-release-please-outside-actions).
 
 1. Under **Settings → General → Pull Requests**, enable **Allow squash
   merging** and set **Default commit message** to **Pull request title**.
@@ -50,6 +54,107 @@ request and its publication labels, and **issues: write** for Release
 Please's labels. The PR
 workflows have read access and use the normal `pull_request` event.
 [GitHub documents the approval flow for pull requests made with the default token](https://docs.github.com/en/actions/concepts/security/github_token).
+
+## Running Release Please outside Actions
+
+When organization or enterprise policy forbids GitHub Actions from creating
+pull requests, keep `RELEASE_PLEASE_ENABLED` unset and run the Release Please
+CLI from a maintainer or automation account that already has write access to
+this repository. No new token, GitHub App, repository secret, broader
+permission, or policy change is needed.
+
+### Prerequisites
+
+- Node.js 24 and `jq` on `PATH`.
+- GitHub CLI (`gh`) authenticated as an account with write access to
+  `selamy-labs/rules_apm` and the `repo` scope (`gh auth status`).
+- The version in `.release-please-manifest.json` on `main` must already have
+  its published `v<version>` tag on `origin`, and no previously merged release
+  pull request may still carry `autorelease: pending`.
+
+### Open or update the release pull request
+
+Verify the baseline tag from a clean checkout of `origin/main`:
+
+```sh
+git fetch origin main --tags
+version=$(jq -er '."."' .release-please-manifest.json)
+git ls-remote --exit-code --tags origin "refs/tags/v$version"
+```
+
+Install the same Release Please version pinned in
+`.github/workflows/release.yml` in a temporary directory, write the token to
+a private file inside that directory so it does not appear in process
+listings, preview the candidate with `--dry-run`, and then run `release-pr`:
+
+```sh
+release_tools=$(mktemp -d)
+trap 'rm -rf -- "$release_tools"' EXIT
+npm install --prefix "$release_tools" --ignore-scripts --no-audit --no-fund release-please@17.13.1
+(umask 077 && gh auth token > "$release_tools/token")
+
+# Preview the proposed version, changelog, and file updates without writing to GitHub.
+"$release_tools/node_modules/.bin/release-please" release-pr \
+  --token="$release_tools/token" \
+  --repo-url=selamy-labs/rules_apm \
+  --target-branch=main \
+  --dry-run
+
+# Create or update the release pull request on release-please--branches--main.
+"$release_tools/node_modules/.bin/release-please" release-pr \
+  --token="$release_tools/token" \
+  --repo-url=selamy-labs/rules_apm \
+  --target-branch=main
+```
+
+`release-please release-pr` is idempotent:
+
+- When no release pull request is open, it creates
+  `release-please--branches--main`, updates `.release-please-manifest.json`,
+  `MODULE.bazel`, `examples/hello/MODULE.bazel`, `README.md`, and
+  `CHANGELOG.md`, opens the pull request with a Conventional Commit title
+  (`chore(main): release <version>`), and applies the `autorelease: pending`
+  label.
+- When a release pull request is already open and newer commits have merged to
+  `main`, rerunning the same command updates the branch and changelog in place.
+- When there are no release-worthy commits since the last published tag, it
+  makes no changes.
+
+Because the pull request is opened by a GitHub account rather than
+`GITHUB_TOKEN`, the `Conventional Commit title` check and all five `test`
+machines start automatically without manual workflow approval. Once a reviewer
+checks the version bump, changelog, and green checks and squash-merges the
+pull request, the existing `CI` and `release.yml` `publish` job builds the
+assets, publishes the GitHub release and tag, and swaps `autorelease: pending`
+to `autorelease: tagged` automatically.
+
+### Running automatically after merges
+
+GitHub Actions cannot open pull requests under a policy that disables Actions
+PR creation without storing a separate credential in repository secrets. To
+keep the release pull request updated automatically after each merge to `main`
+without adding any token, app, permission, policy change, or repository
+secret, run the CLI command above from an existing external host or scheduled
+runner where the write-access account already has an active `gh` session:
+
+1. On a short schedule (for example a systemd timer or cron job) or in
+   response to a merge notification, fetch the current `main` tip SHA via
+   `git ls-remote origin refs/heads/main` (or
+   `gh api repos/selamy-labs/rules_apm/commits/main --jq .sha`) and compare it
+   with the last processed SHA stored in a local state file. Exit early if
+   `main` has not moved.
+2. Confirm that the tag for the manifest version on `main` already exists
+   (`refs/tags/v<version>`), matching the guard in `release.yml`. If the
+   latest merge was a release commit whose publication job is still running,
+   leave the stored SHA unchanged so the next tick retries once the tag
+   appears.
+3. Run the pinned `release-please@17.13.1 release-pr` command using the
+   private token file populated from `gh auth token`, then write the
+   processed `main` SHA to the local state file.
+
+Because `release-please release-pr` is idempotent and skips non-releasing
+commits, each merge to `main` keeps the single open release pull request
+current while a reviewer still controls when to squash-merge and publish.
 
 ## Publication and recovery
 
