@@ -6,11 +6,13 @@ import json
 import os
 import pathlib
 import shutil
+import stat
 import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
+import zipfile
 import zlib
 
 import ruamel.yaml
@@ -20,6 +22,7 @@ from apm.private import stage_lock
 _GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
 _MAX_STORED_BLOCK = 65535
 _RESERVED_PROJECT_FILES = frozenset({"apm.yml", "apm.lock.yaml"})
+_ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
 
 
 def write_stored_gzip(source_tar: pathlib.Path, archive: pathlib.Path) -> None:
@@ -74,9 +77,36 @@ def _extract_member(
     return target
 
 
-def write_archive(
-    source: pathlib.Path, archive: pathlib.Path, unpacked: pathlib.Path
+def write_stored_zip(
+    extracted: list[tuple[tarfile.TarInfo, pathlib.Path]],
+    archive: pathlib.Path,
 ) -> None:
+    """Write sorted regular files into a deterministic stored ZIP archive."""
+    with zipfile.ZipFile(archive, mode="w", compression=zipfile.ZIP_STORED) as packed:
+        for member, content_path in extracted:
+            info = zipfile.ZipInfo(filename=member.name, date_time=_ZIP_EPOCH)
+            info.compress_type = zipfile.ZIP_STORED
+            info.create_system = 3
+            info.create_version = 20
+            info.extract_version = 20
+            info.flag_bits = 0
+            info.internal_attr = 0
+            info.external_attr = (stat.S_IFREG | (member.mode & 0o777)) << 16
+            packed.writestr(
+                info,
+                content_path.read_bytes(),
+                compress_type=zipfile.ZIP_STORED,
+            )
+
+
+def write_archive(
+    source: pathlib.Path,
+    archive: pathlib.Path,
+    unpacked: pathlib.Path,
+    archive_format: str = "tar.gz",
+) -> None:
+    if archive_format not in ("tar.gz", "zip"):
+        raise ValueError(f"Unsupported archive format: {archive_format}")
     unpacked.mkdir(parents=True, exist_ok=True)
     destination = unpacked.resolve()
     with tarfile.open(source, "r:gz") as packed:
@@ -87,6 +117,10 @@ def write_archive(
         extracted = [
             (member, _extract_member(packed, member, destination)) for member in members
         ]
+
+    if archive_format == "zip":
+        write_stored_zip(extracted, archive)
+        return
 
     ordered_tar = unpacked.with_suffix(".tar")
     with tarfile.open(ordered_tar, mode="w", format=tarfile.GNU_FORMAT) as ordered:
@@ -238,9 +272,9 @@ def _validate_unlocked_manifest(manifest_path: pathlib.Path) -> None:
 
 
 def _stage_inputs(project: pathlib.Path, spec: dict) -> None:
-    if "files" in spec and "dependencies" in spec:
+    if "files" in spec:
         files = spec["files"]
-        dependencies = spec["dependencies"]
+        dependencies = spec.get("dependencies", [])
         execroot_value = spec.get("execroot")
     else:
         files = spec
@@ -320,7 +354,10 @@ def pack(
                 f"APM should produce one bundle archive, found {len(archives)}"
             )
         unpacked = root / "unpacked"
-        write_archive(archives[0], archive, unpacked)
+        archive_format = (
+            inputs.get("archive_format", "tar.gz") if "files" in inputs else "tar.gz"
+        )
+        write_archive(archives[0], archive, unpacked, archive_format)
         write_directory(directory, inventory, unpacked)
 
 

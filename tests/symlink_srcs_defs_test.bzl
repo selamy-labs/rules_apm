@@ -20,7 +20,7 @@ def _unresolved_symlink_in_srcs_test_impl(ctx):
 
     asserts.expect_failure(
         env,
-        "srcs must not contain symlinks: skills/quartz/unresolved.md",
+        "srcs must not contain symlinks: skills/quartz/unresolved.md. Replace symlinks with regular files or remove them from srcs.",
     )
     return analysistest.end(env)
 

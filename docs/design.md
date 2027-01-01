@@ -46,7 +46,10 @@ matrix packs the mixed-case fixture in `apm/testdata/` twice per runner and
 packs `examples/hello` on Python 3.9.25, 3.10.11, 3.12, and 3.14, asserting the
 same canonical SHA-256 digest on every machine and runtime. Because switching
 to stored DEFLATE blocks changes archive bytes once in `0.2.0`, consumers who
-lock `plugin.tar.gz` SHA-256 checksums must update those values. File line
+lock `plugin.tar.gz` SHA-256 checksums must update those values. Selecting
+`archive_format = "zip"` writes the same sorted regular files as stored ZIP
+entries with a fixed timestamp and Unix file modes, giving identical `.zip`
+bytes across supported platforms and Python versions. File line
 endings and executable permissions can affect what APM packs and therefore
 change the digest.
 

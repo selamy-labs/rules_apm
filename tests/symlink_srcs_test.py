@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import json
 import os
 import pathlib
 import subprocess
@@ -236,6 +237,55 @@ class SymlinkSrcsTest(unittest.TestCase):
             message = str(raised.exception)
             self.assertIn("skills/quartz/alias.md", message)
             self.assertIn("skills/linked-dir/SKILL.md", message)
+
+    def test_pack_action_rejects_symlink_for_each_archive_format(self):
+        executable, fixture = self._load_fixture()
+        files = {
+            relative: relative
+            for relative in (
+                "apm.yml",
+                "apm.lock.yaml",
+                "skills/quartz/SKILL.md",
+                "skills/quartz/alias.md",
+            )
+        }
+        # apm_pack writes a flat mapping for tar.gz and a structured one for zip.
+        payloads = {
+            "tar.gz": files,
+            "zip": {"files": files, "dependencies": [], "archive_format": "zip"},
+        }
+        for archive_format, payload in payloads.items():
+            with (
+                self.subTest(archive_format=archive_format),
+                tempfile.TemporaryDirectory() as temp_dir,
+            ):
+                execroot = pathlib.Path(temp_dir)
+                _write_project_files(execroot, fixture)
+                _create_symlink_or_skip(
+                    self, "SKILL.md", execroot / "skills" / "quartz" / "alias.md"
+                )
+                (execroot / "bazel-out").mkdir()
+                (execroot / "bazel-out" / "inputs.json").write_text(
+                    json.dumps(payload), encoding="utf-8"
+                )
+
+                with _chdir(execroot), self.assertRaises(ValueError) as raised:
+                    pack.main(
+                        [
+                            str(executable),
+                            "bazel-out/inputs.json",
+                            f"out.{archive_format}",
+                            "out.plugin",
+                            "out.primitives.json",
+                        ]
+                    )
+
+                self.assertEqual(
+                    str(raised.exception),
+                    "apm_pack does not allow symlinked source files in srcs: "
+                    "skills/quartz/alias.md. Replace symlinks with regular files "
+                    "or remove them from srcs.",
+                )
 
     def test_replacing_symlink_with_regular_copy_packs_the_file(self):
         executable, fixture = self._load_fixture()
