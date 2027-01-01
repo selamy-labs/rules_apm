@@ -25,7 +25,7 @@ Copy the SHA-256 from the checksum file attached to the [release][release-page].
 
 <!-- x-release-please-start-version -->
 ```starlark
-rules_apm_version = "0.1.0"
+rules_apm_version = "0.2.0"
 bazel_dep(name = "rules_apm", version = rules_apm_version)
 archive_override(
     module_name = "rules_apm",
@@ -40,7 +40,7 @@ Once the registry entry is published, this line alone will install the module.
 
 <!-- x-release-please-start-version -->
 ```starlark
-bazel_dep(name = "rules_apm", version = "0.1.0")
+bazel_dep(name = "rules_apm", version = "0.2.0")
 ```
 <!-- x-release-please-end -->
 
@@ -51,7 +51,7 @@ In an empty directory, download the release source archive and extract
 
 <!-- x-release-please-start-version -->
 ```sh
-version=0.1.0
+version=0.2.0
 archive="rules_apm-$version.tar.gz"
 url="https://github.com/selamy-labs/rules_apm/releases/download/v$version/$archive"
 curl -fLO "$url" &&
@@ -124,5 +124,5 @@ patch number to zero. Compatible changes raise the patch number. See the
 [apm]: https://github.com/microsoft/apm
 [apm-release]: https://github.com/microsoft/apm/releases/tag/v1.0.2
 <!-- x-release-please-start-version -->
-[release-page]: https://github.com/selamy-labs/rules_apm/releases/tag/v0.1.0
+[release-page]: https://github.com/selamy-labs/rules_apm/releases/tag/v0.2.0
 <!-- x-release-please-end -->
