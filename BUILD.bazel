@@ -1,4 +1,7 @@
 exports_files([
+    ".bcr/metadata.template.json",
+    ".bcr/presubmit.yml",
+    ".bcr/source.template.json",
     ".github/workflows/ci.yml",
     "extensions.bzl",
 ])

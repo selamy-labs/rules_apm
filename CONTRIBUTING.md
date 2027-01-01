@@ -94,9 +94,9 @@ release archive as `--local-artifact-path`. Set `--github-repository` to
 `bazel run --jobs=4 //tools:bcr_validation -- --check=rules_apm@0.1.0`
 with the version from the dry run.
 
-The checked-in maintainer display name, GitHub login, and ID are intentionally
-invalid placeholders. Maintainer validation requires an approved public
-identity before a registry submission.
+The presubmit configuration tracks Bazel `9.x` across the supported platforms.
+Maintainer updates in `.bcr/metadata.template.json` require an approved public
+identity with no email address before a registry submission.
 
 ## Python checks
 
