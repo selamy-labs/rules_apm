@@ -1,6 +1,6 @@
 module(name = "apm_hello")
 
-bazel_dep(name = "rules_apm", version = "0.1.0")  # x-release-please-version
+bazel_dep(name = "rules_apm", version = "0.2.0")  # x-release-please-version
 local_path_override(
     module_name = "rules_apm",
     path = "../..",
